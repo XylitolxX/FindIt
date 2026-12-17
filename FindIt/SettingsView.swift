@@ -12,6 +12,9 @@ struct SettingsView: View {
     @AppStorage(SpeechLanguage.defaultsKey) private var speechLocale = SpeechLanguage.mandarin.rawValue
     @AppStorage(LockConfig.enabledKey) private var lockEnabled = false
     @AppStorage(LockConfig.scopeKey) private var lockScope = LockScope.all.rawValue
+    @AppStorage(AssistantBallConfig.enabledKey) private var ballEnabled = true
+    @AppStorage(AssistantBallConfig.shakeKey) private var shakeEnabled = false
+    @AppStorage(AssistantBallConfig.wakeWordKey) private var wakeWordEnabled = false
     @State private var newLocation = ""
     @State private var shareItems: [Any]?
     @State private var showingImporter = false
@@ -159,6 +162,16 @@ struct SettingsView: View {
                     Text("常用位置和二维码标签")
                 } footer: {
                     Text("记物时位置会从这里一键选；历史用过的位置会自动沉淀进来。点二维码图标生成标签，贴在盒子抽屉上扫码查看。")
+                }
+
+                Section {
+                    Toggle("悬浮助手球", isOn: $ballEnabled)
+                    Toggle("摇一摇呼出助手", isOn: $shakeEnabled)
+                    Toggle("唤醒词「记物记物」", isOn: $wakeWordEnabled)
+                } header: {
+                    Text("悬浮助手")
+                } footer: {
+                    Text("助手球点按打开 AI 找物助手，长按直接说话，可拖动贴边。摇一摇和唤醒词默认关闭；唤醒词仅在 App 前台时本地监听识别，会增加耗电，介意隐私或电量就保持关闭，点球或长按一样能用。")
                 }
 
                 Section {

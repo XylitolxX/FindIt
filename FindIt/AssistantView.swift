@@ -7,6 +7,8 @@ struct AssistantView: View {
     @EnvironmentObject var store: Store
     /// 语音入口问句直达：打开就自动提问
     var initialQuestion: String = ""
+    /// 悬浮球长按/摇一摇/唤醒词呼出：打开就开始听
+    var autoVoice = false
     @State private var sentInitial = false
 
     struct Message: Identifiable {
@@ -67,10 +69,17 @@ struct AssistantView: View {
             if speech.isRecording && !text.isEmpty { input = text }
         }
         .onAppear {
-            guard !sentInitial, !initialQuestion.isEmpty else { return }
+            guard !sentInitial else { return }
             sentInitial = true
-            input = initialQuestion
-            Task { await send() }
+            if !initialQuestion.isEmpty {
+                input = initialQuestion
+                Task { await send() }
+            } else if autoVoice {
+                Task { await toggleVoice() }
+            }
+        }
+        .onDisappear {
+            if speech.isRecording { speech.stop() }
         }
     }
 
@@ -193,7 +202,13 @@ struct AssistantView: View {
                     .glassCapsule()
             }
             .buttonStyle(.plain)
-            TextField("问我东西在哪…", text: $input, axis: .vertical)
+            if speech.isRecording {
+                Image(systemName: "waveform")
+                    .foregroundStyle(.red)
+                    .symbolEffect(.variableColor.iterative, isActive: true)
+            }
+            TextField(speech.isRecording ? "正在听…说完点停止" : "问我东西在哪，或打字兜底…",
+                      text: $input, axis: .vertical)
                 .lineLimit(1...3)
                 .focused($inputFocused)
                 .padding(.horizontal, 14)

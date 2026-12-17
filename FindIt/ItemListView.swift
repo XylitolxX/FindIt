@@ -12,7 +12,6 @@ struct ItemListView: View {
     @State private var showingQuickCapture = false
     @State private var showingAssistant = false
     @State private var assistantQuestion = ""
-    @State private var voicePressing = false
     @State private var editingDraft: Item?
     @State private var roomFilter: String?
     @State private var boxLocation: String?
@@ -249,7 +248,7 @@ struct ItemListView: View {
                 case .batch: showingBatch = true
                 case .scan: showingScan = true
                 case .search: break
-                case .voice: Task { await startVoicePress() }
+                case .voice: assistantQuestion = ""; showingAssistant = true
                 case .box(let location): boxLocation = location
                 }
             }
@@ -261,19 +260,9 @@ struct ItemListView: View {
                     case .batch: showingBatch = true
                     case .scan: showingScan = true
                     case .search: break
-                    case .voice: Task { await startVoicePress() }
-                case .voice: Task { await startVoicePress() }
+                    case .voice: assistantQuestion = ""; showingAssistant = true
                     case .box(let location): boxLocation = location
                     }
-                }
-            }
-            .overlay(alignment: .bottom) {
-                voiceButton
-                    .padding(.bottom, usedCategories.isEmpty && store.rooms.isEmpty ? 24 : 76)
-            }
-            .overlay {
-                if voicePressing || speech.isRecording {
-                    voiceOverlay
                 }
             }
             .animation(Design.fade, value: filtered.map(\.id))
@@ -320,149 +309,18 @@ struct ItemListView: View {
         .listStyle(.insetGrouped)
     }
 
-    // MARK: - 语音一等入口：主页醒目长按说话，问句找物 / 陈述句记物自动判断
+    // 语音入口已合并到全局悬浮助手球（AssistantBall），此处不再重复悬浮按钮
 
-    private var voiceButton: some View {
-        HStack(spacing: 10) {
-            Image(systemName: speech.isRecording ? "waveform" : "mic.fill")
-                .font(.title3.weight(.semibold))
-            VStack(alignment: .leading, spacing: 0) {
-                Text(speech.isRecording ? "正在听…松开完成" : "长按说话")
-                    .font(.headline)
-                Text("问在哪帮你找 · 说放哪帮你记")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .foregroundStyle(speech.isRecording ? .red : Color.accentColor)
-        .padding(.horizontal, 22)
-        .padding(.vertical, 14)
-        .glassCapsule()
-        .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
-        .scaleEffect(voicePressing ? 1.06 : 1)
-        .animation(Design.fade, value: voicePressing)
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    guard !voicePressing else { return }
-                    voicePressing = true
-                    Task { await startVoicePress() }
-                }
-                .onEnded { _ in
-                    voicePressing = false
-                    Task { await finishVoicePress() }
-                }
-        )
-        .accessibilityLabel("长按说话找物或记物")
-    }
 
-    private var voiceOverlay: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "waveform")
-                .font(.largeTitle)
-                .foregroundStyle(.red)
-                .symbolEffect(.variableColor.iterative, isActive: speech.isRecording)
-            Text(speech.transcript.isEmpty
-                 ? "说吧，比如「护照在哪」或「充电器放在床头柜抽屉」"
-                 : speech.transcript)
-                .font(.title3.weight(.semibold))
-                .multilineTextAlignment(.center)
-            Text("松开完成 · 问句找物，陈述句记物")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding(24)
-        .frame(maxWidth: 320)
-        .glassCard(corner: 24)
-        .shadow(color: .black.opacity(0.15), radius: 24, y: 8)
-        .softAppear()
-        .allowsHitTesting(false)
-    }
 
-    private func startVoicePress() async {
-        guard !speech.isRecording else { return }
-        await speech.start()
-        if let message = speech.errorMessage {
-            alertMessage = message
-            voicePressing = false
-        }
-    }
 
-    private func finishVoicePress() async {
-        guard speech.isRecording else {
-            // 轻点（没录上）：直接打开 AI 找物助手打字/语音问
-            assistantQuestion = ""
-            showingAssistant = true
-            return
-        }
-        speech.stop()
-        let text = speech.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard text.count >= 2 else {
-            assistantQuestion = ""
-            showingAssistant = true
-            return
-        }
-        if isQuestion(text) {
-            assistantQuestion = text
-            showingAssistant = true
-        } else {
-            await recordFromVoice(text)
-        }
-    }
 
+ 
+ 
     /// 意图判断：问句找物，陈述句记物；拿不准按找物（不会误存记录）
-    private func isQuestion(_ text: String) -> Bool {
-        let questionMarks = ["在哪", "哪里", "哪儿", "找", "有没有", "借给谁", "谁借",
-                             "吗", "呢", "？", "?", "where", "find", "借出去", "快过期",
-                             "哪些", "什么东西", "都在哪"]
-        if questionMarks.contains(where: { text.contains($0) }) { return true }
-        let recordMarks = ["放在", "放到", "放进", "收在", "存在", "记一下", "帮我记", "记物"]
-        if recordMarks.contains(where: { text.contains($0) }) { return false }
-        // 没有明确记物说法时默认找物，误判成本低
-        return true
-    }
-
+ 
     /// 陈述句记物：AI 拆名/位置/分类（无 Key 本地拆），存草稿打开确认页
-    private func recordFromVoice(_ text: String) async {
-        var name = ""
-        var location = ""
-        var category = "其他"
-        var keywords: [String] = []
-        if AIConfig.isConfigured,
-           let result = try? await AIService.parseVoiceText(text) {
-            name = result.name
-            location = result.location
-            if !result.category.isEmpty { category = result.category }
-            keywords = result.keywords
-        }
-        if name.isEmpty {
-            // 本地拆：「把X放在Y」「X放在Y」「X放Y」
-            var body = text
-            for prefix in ["帮我记一下", "记一下", "把"] where body.hasPrefix(prefix) {
-                body = String(body.dropFirst(prefix.count))
-            }
-            for separator in ["放在", "放到", "放进", "收在", "存在", "放"] {
-                if let range = body.range(of: separator) {
-                    name = String(body[..<range.lowerBound])
-                        .trimmingCharacters(in: .whitespaces)
-                    location = String(body[range.upperBound...])
-                        .trimmingCharacters(in: CharacterSet(charactersIn: "了。 "))
-                    break
-                }
-            }
-            if name.isEmpty { name = body }
-            if category == "其他",
-               let local = LocalClassifier.classify(name: name, note: location) {
-                category = local
-            }
-        }
-        store.addCategory(category)
-        let draft = Item(name: name, location: location, note: "语音记物：\(text)",
-                         category: category, keywords: keywords, isDraft: true)
-        store.add(draft)
-        editingDraft = draft
-    }
-
+ 
     /// 极速拍照记：拍完直接存草稿，AI 后台补名/位置，事后在草稿区确认
     private func quickCapture(_ image: UIImage) {
         var media: [MediaRef] = []
