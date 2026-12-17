@@ -17,11 +17,38 @@ struct Item: Codable, Identifiable, Equatable, Hashable {
     var location: String = ""
     var note: String = ""
     var category: String = "其他"
+    var keywords: [String] = []
     var media: [MediaRef] = []
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
 
     var cover: MediaRef? { media.first }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, location, note, category, keywords, media, createdAt, updatedAt
+    }
+
+    init(id: UUID = UUID(), name: String, location: String = "", note: String = "",
+         category: String = "其他", keywords: [String] = [], media: [MediaRef] = [],
+         createdAt: Date = Date(), updatedAt: Date = Date()) {
+        self.id = id; self.name = name; self.location = location; self.note = note
+        self.category = category; self.keywords = keywords; self.media = media
+        self.createdAt = createdAt; self.updatedAt = updatedAt
+    }
+
+    /// 兼容旧版 JSON（没有 keywords 字段）
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decode(String.self, forKey: .name)
+        location = try c.decodeIfPresent(String.self, forKey: .location) ?? ""
+        note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+        category = try c.decodeIfPresent(String.self, forKey: .category) ?? "其他"
+        keywords = try c.decodeIfPresent([String].self, forKey: .keywords) ?? []
+        media = try c.decodeIfPresent([MediaRef].self, forKey: .media) ?? []
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
+    }
 }
 
 enum ItemSort: String, CaseIterable, Identifiable {

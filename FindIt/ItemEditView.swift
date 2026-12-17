@@ -21,6 +21,10 @@ struct ItemEditView: View {
     @State private var location = ""
     @State private var note = ""
     @State private var category = "其他"
+    @State private var keywordsText = ""
+    @State private var aiBusy = false
+    @State private var alertMessage: String?
+    @StateObject private var speech = SpeechRecognizer()
     @State private var drafts: [DraftMedia] = []
     @State private var pickerMode: PickerMode?
     @FocusState private var nameFocused: Bool
@@ -38,6 +42,29 @@ struct ItemEditView: View {
                         .font(.title3)
                         .focused($nameFocused)
                         .submitLabel(.next)
+                }
+
+                Section {
+                    Button {
+                        Task { await toggleVoice() }
+                    } label: {
+                        Label(speech.isRecording ? "停止说话" : "语音记物：说一句放哪了",
+                              systemImage: speech.isRecording ? "stop.circle.fill" : "mic.fill")
+                            .foregroundStyle(speech.isRecording ? .red : Color.accentColor)
+                    }
+                    if speech.isRecording || !speech.transcript.isEmpty {
+                        Text(speech.transcript.isEmpty ? "正在听…比如「护照放在书房保险箱」" : speech.transcript)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    if aiBusy {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("AI 识别中…").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                } footer: {
+                    Text("语音在本机转成文字；填了 AI Key 后会自动拆出物品名和位置，没填就把原话填进备注。")
                 }
 
                 Section("拍下放在哪") {
@@ -61,12 +88,19 @@ struct ItemEditView: View {
                         mediaButton("相册", "photo.on.rectangle", .library)
                     }
                     .padding(.vertical, 2)
+                    Button {
+                        Task { await recognizePhoto() }
+                    } label: {
+                        Label("AI 识别照片，自动填名字和位置", systemImage: "sparkles")
+                    }
+                    .disabled(aiBusy || firstPhoto == nil)
                 }
 
                 Section("位置") {
                     TextField("放在哪，比如：卧室衣柜第二层抽屉", text: $location)
                     TextField("备注（可选）", text: $note, axis: .vertical)
                         .lineLimit(2...4)
+                    TextField("关键词，空格分隔（可选）", text: $keywordsText)
                 }
 
                 Section("分类") {
@@ -102,12 +136,21 @@ struct ItemEditView: View {
                 }
                 .ignoresSafeArea()
             }
+            .alert("提示", isPresented: Binding(
+                get: { alertMessage != nil },
+                set: { if !$0 { alertMessage = nil } }
+            )) {
+                Button("好", role: .cancel) { alertMessage = nil }
+            } message: {
+                Text(alertMessage ?? "")
+            }
             .onAppear {
                 if let existing {
                     name = existing.name
                     location = existing.location
                     note = existing.note
                     category = existing.category
+                    keywordsText = existing.keywords.joined(separator: " ")
                     drafts = existing.media.map {
                         DraftMedia(kind: $0.kind, existing: $0)
                     }
@@ -165,6 +208,76 @@ struct ItemEditView: View {
         }
     }
 
+    private var parsedKeywords: [String] {
+        keywordsText.split(whereSeparator: { " ,，、".contains($0) })
+            .map(String.init).filter { !$0.isEmpty }
+    }
+
+    private var firstPhoto: UIImage? {
+        for draft in drafts where draft.kind == .photo {
+            if let image = draft.image { return image }
+            if let existing = draft.existing,
+               let image = UIImage(contentsOfFile: store.mediaURL(existing).path) {
+                return image
+            }
+        }
+        return nil
+    }
+
+    private func apply(_ result: AIRecognition) {
+        if !result.name.isEmpty { name = result.name }
+        if !result.location.isEmpty { location = result.location }
+        if !result.category.isEmpty { category = result.category }
+        if !result.keywords.isEmpty {
+            keywordsText = result.keywords.joined(separator: " ")
+        }
+    }
+
+    private func recognizePhoto() async {
+        guard AIConfig.isConfigured else {
+            alertMessage = AIError.notConfigured.errorDescription
+            return
+        }
+        guard let image = firstPhoto else {
+            alertMessage = "先拍一张照片或从相册选一张，再点 AI 识别。"
+            return
+        }
+        aiBusy = true
+        defer { aiBusy = false }
+        do {
+            apply(try await AIService.recognize(image: image))
+        } catch {
+            alertMessage = (error as? LocalizedError)?.errorDescription ?? "识别失败：\(error.localizedDescription)"
+        }
+    }
+
+    private func toggleVoice() async {
+        if speech.isRecording {
+            speech.stop()
+            let text = speech.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return }
+            guard AIConfig.isConfigured else {
+                // 无 Key：原话进备注，名字空着就先填原话方便改
+                if note.isEmpty { note = text }
+                if name.trimmingCharacters(in: .whitespaces).isEmpty { name = text }
+                return
+            }
+            aiBusy = true
+            defer { aiBusy = false }
+            do {
+                apply(try await AIService.parseVoiceText(text))
+            } catch {
+                if note.isEmpty { note = text }
+                alertMessage = (error as? LocalizedError)?.errorDescription ?? "拆解失败，原话已填进备注。"
+            }
+        } else {
+            await speech.start()
+            if let message = speech.errorMessage {
+                alertMessage = message
+            }
+        }
+    }
+
     private func save() {
         var refs: [MediaRef] = []
         for draft in drafts {
@@ -183,6 +296,7 @@ struct ItemEditView: View {
             item.location = location.trimmingCharacters(in: .whitespaces)
             item.note = note.trimmingCharacters(in: .whitespaces)
             item.category = category
+            item.keywords = parsedKeywords
             item.media = refs
             store.update(item)
         } else {
@@ -191,6 +305,7 @@ struct ItemEditView: View {
                 location: location.trimmingCharacters(in: .whitespaces),
                 note: note.trimmingCharacters(in: .whitespaces),
                 category: category,
+                keywords: parsedKeywords,
                 media: refs
             )
             store.add(item)

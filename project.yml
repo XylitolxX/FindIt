@@ -21,7 +21,8 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSCameraUsageDescription: 拍下物品放置的位置，方便以后找回。
         NSPhotoLibraryUsageDescription: 从相册选择物品位置的照片或视频。
-        NSMicrophoneUsageDescription: 录制物品位置视频时记录声音。
+        NSMicrophoneUsageDescription: 录制物品位置视频时记录声音，或语音记物时听你说话。
+        NSSpeechRecognitionUsageDescription: 把你说的话转成文字，自动填物品名和位置。
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.xx.findit

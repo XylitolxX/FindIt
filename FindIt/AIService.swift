@@ -1,0 +1,194 @@
+import Foundation
+import UIKit
+
+/// 联网 AI 配置：用户在设置页自填 OpenAI 兼容接口，App 不硬编码任何 Key。
+enum AIConfig {
+    static let keyKey = "ai_api_key"
+    static let baseURLKey = "ai_base_url"
+    static let modelKey = "ai_model"
+    static let defaultBaseURL = "https://api.openai.com/v1"
+    static let defaultModel = "gpt-4o-mini"
+
+    static var apiKey: String {
+        (UserDefaults.standard.string(forKey: keyKey) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    static var baseURL: String {
+        let v = (UserDefaults.standard.string(forKey: baseURLKey) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return v.isEmpty ? defaultBaseURL : v
+    }
+    static var model: String {
+        let v = (UserDefaults.standard.string(forKey: modelKey) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return v.isEmpty ? defaultModel : v
+    }
+    static var isConfigured: Bool { !apiKey.isEmpty }
+}
+
+struct AIRecognition {
+    var name: String = ""
+    var location: String = ""
+    var category: String = ""
+    var keywords: [String] = []
+}
+
+enum AIError: LocalizedError {
+    case notConfigured
+    case badURL
+    case http(Int, String)
+    case emptyResponse
+    case parseFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .notConfigured:
+            return "还没填 AI 接口的 API Key，请先到「设置 → 联网 AI」填写。"
+        case .badURL:
+            return "接口地址不对，请到设置里检查，形如 https://api.openai.com/v1。"
+        case .http(let code, let body):
+            return "AI 接口返回错误（\(code)）：\(body.prefix(160))"
+        case .emptyResponse:
+            return "AI 接口没有返回内容，稍后再试。"
+        case .parseFailed:
+            return "没看懂 AI 返回的结果，可以再试一次或手动填写。"
+        }
+    }
+}
+
+/// OpenAI 兼容 chat/completions 客户端：拍照识别、语音文本拆解、语义搜索。
+enum AIService {
+    private struct ChatResponse: Decodable {
+        struct Choice: Decodable {
+            struct Message: Decodable { var content: String? }
+            var message: Message
+        }
+        var choices: [Choice]
+    }
+
+    private static func chat(messages: [[String: Any]]) async throws -> String {
+        guard AIConfig.isConfigured else { throw AIError.notConfigured }
+        var base = AIConfig.baseURL
+        while base.hasSuffix("/") { base.removeLast() }
+        guard let url = URL(string: base + "/chat/completions") else {
+            throw AIError.badURL
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 60
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(AIConfig.apiKey)", forHTTPHeaderField: "Authorization")
+        let body: [String: Any] = [
+            "model": AIConfig.model,
+            "messages": messages,
+            "temperature": 0.2
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            throw AIError.http(http.statusCode, String(data: data, encoding: .utf8) ?? "")
+        }
+        let decoded = try JSONDecoder().decode(ChatResponse.self, from: data)
+        guard let content = decoded.choices.first?.message.content,
+              !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw AIError.emptyResponse
+        }
+        return content
+    }
+
+    /// 从模型回复里抠出第一段 JSON 对象
+    private static func extractJSONObject(_ text: String) -> [String: Any]? {
+        guard let start = text.firstIndex(of: "{"),
+              let end = text.lastIndex(of: "}"), start < end else { return nil }
+        let slice = String(text[start...end])
+        guard let data = slice.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data),
+              let dict = obj as? [String: Any] else { return nil }
+        return dict
+    }
+
+    private static func recognition(from text: String) throws -> AIRecognition {
+        guard let dict = extractJSONObject(text) else { throw AIError.parseFailed }
+        var result = AIRecognition()
+        result.name = (dict["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        result.location = (dict["location"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let cat = (dict["category"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        result.category = Categories.presets.contains(cat) ? cat : ""
+        if let words = dict["keywords"] as? [Any] {
+            result.keywords = words.compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+        } else if let words = dict["keywords"] as? String {
+            result.keywords = words.split(whereSeparator: { ",，、 ".contains($0) })
+                .map(String.init).filter { !$0.isEmpty }
+        }
+        return result
+    }
+
+    private static let categoryHint = Categories.presets.joined(separator: "/")
+
+    /// 拍照识别：照片发到用户填写的视觉接口
+    static func recognize(image: UIImage) async throws -> AIRecognition {
+        let resized = image.resized(maxDimension: 1024)
+        guard let jpeg = resized.jpegData(compressionQuality: 0.7) else {
+            throw AIError.parseFailed
+        }
+        let dataURL = "data:image/jpeg;base64," + jpeg.base64EncodedString()
+        let prompt = """
+        这是一张记录物品放置位置的照片。请识别照片里最主要的那件物品，以及它放置的位置环境。\
+        只返回一个 JSON 对象，不要其他文字，格式：\
+        {"name":"物品名","location":"放置位置，如卧室衣柜第二层抽屉","category":"分类","keywords":["关键词1","关键词2"]}\
+        分类只能从这些里选一个：\(categoryHint)。看不清的字段留空字符串，关键词给 3-6 个方便以后搜索的词。
+        """
+        let content: [[String: Any]] = [
+            ["type": "text", "text": prompt],
+            ["type": "image_url", "image_url": ["url": dataURL]]
+        ]
+        let reply = try await chat(messages: [["role": "user", "content": content]])
+        return try recognition(from: reply)
+    }
+
+    /// 语音转写文本拆解
+    static func parseVoiceText(_ text: String) async throws -> AIRecognition {
+        let prompt = """
+        用户口头记录了一件物品的放置位置：「\(text)」。请拆解，只返回一个 JSON 对象，不要其他文字，格式：\
+        {"name":"物品名","location":"放置位置","category":"分类","keywords":["关键词1","关键词2"]}\
+        分类只能从这些里选一个：\(categoryHint)。没提到的字段留空字符串。
+        """
+        let reply = try await chat(messages: [["role": "user", "content": prompt]])
+        return try recognition(from: reply)
+    }
+
+    /// 语义搜索：把本地物品清单发给 AI，按相关度返回物品 ID
+    static func semanticSearch(query: String, items: [Item]) async throws -> [UUID] {
+        let list: [[String: String]] = items.prefix(300).map { item in
+            [
+                "id": item.id.uuidString,
+                "name": item.name,
+                "location": item.location,
+                "category": item.category,
+                "note": item.note,
+                "keywords": item.keywords.joined(separator: " ")
+            ]
+        }
+        let listData = try JSONSerialization.data(withJSONObject: list)
+        let listText = String(data: listData, encoding: .utf8) ?? "[]"
+        let prompt = """
+        下面是用户记录的物品清单（JSON 数组）。用户想找：「\(query)」。\
+        请按语义相关度从高到低，返回相关物品的 id，只返回一个 JSON 数组，如 ["id1","id2"]，不要其他文字。\
+        没有相关的就返回 []。清单：\(listText)
+        """
+        let reply = try await chat(messages: [["role": "user", "content": prompt]])
+        guard let start = reply.firstIndex(of: "["),
+              let end = reply.lastIndex(of: "]"), start < end,
+              let data = String(reply[start...end]).data(using: .utf8),
+              let array = try? JSONSerialization.jsonObject(with: data) as? [Any] else {
+            throw AIError.parseFailed
+        }
+        let valid = Set(items.map(\.id))
+        var seen = Set<UUID>()
+        return array.compactMap { $0 as? String }
+            .compactMap { UUID(uuidString: $0) }
+            .filter { valid.contains($0) && seen.insert($0).inserted }
+    }
+}

@@ -7,8 +7,17 @@ struct ItemListView: View {
     @State private var sort: ItemSort = .recent
     @State private var categoryFilter: String?
     @State private var showingAdd = false
+    @State private var semanticIDs: [UUID]?
+    @State private var semanticQuery = ""
+    @State private var semanticBusy = false
+    @State private var alertMessage: String?
 
     private var filtered: [Item] {
+        if let semanticIDs, semanticQuery == query.trimmingCharacters(in: .whitespaces),
+           !semanticQuery.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: store.items.map { ($0.id, $0) })
+            return semanticIDs.compactMap { byID[$0] }
+        }
         var list = store.items
         if let categoryFilter {
             list = list.filter { $0.category == categoryFilter }
@@ -20,6 +29,7 @@ struct ItemListView: View {
                     || $0.location.localizedCaseInsensitiveContains(q)
                     || $0.category.localizedCaseInsensitiveContains(q)
                     || $0.note.localizedCaseInsensitiveContains(q)
+                    || $0.keywords.contains { $0.localizedCaseInsensitiveContains(q) }
             }
         }
         switch sort {
@@ -51,7 +61,20 @@ struct ItemListView: View {
                 }
             }
             .navigationTitle("记物")
-            .searchable(text: $query, prompt: "搜物品、位置、分类")
+            .searchable(text: $query, prompt: "搜物品、位置，或说一句想找什么")
+            .onChange(of: query) { _, _ in
+                if semanticQuery != query.trimmingCharacters(in: .whitespaces) {
+                    semanticIDs = nil
+                }
+            }
+            .alert("提示", isPresented: Binding(
+                get: { alertMessage != nil },
+                set: { if !$0 { alertMessage = nil } }
+            )) {
+                Button("好", role: .cancel) { alertMessage = nil }
+            } message: {
+                Text(alertMessage ?? "")
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
@@ -71,6 +94,33 @@ struct ItemListView: View {
                         Image(systemName: "plus.circle.fill")
                             .font(.title3)
                     }
+                }
+            }
+            .safeAreaInset(edge: .top) {
+                if !query.trimmingCharacters(in: .whitespaces).isEmpty && !store.items.isEmpty {
+                    HStack(spacing: 10) {
+                        Button {
+                            Task { await runSemanticSearch() }
+                        } label: {
+                            Label(semanticBusy ? "AI 搜索中…" : "AI 语义搜索",
+                                  systemImage: "sparkles")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .clipShape(Capsule())
+                        .disabled(semanticBusy)
+                        if semanticIDs != nil {
+                            Button("清除") {
+                                semanticIDs = nil
+                                semanticQuery = ""
+                            }
+                            .font(.subheadline)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(.ultraThinMaterial)
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -100,6 +150,26 @@ struct ItemListView: View {
             }
         }
         .listStyle(.insetGrouped)
+    }
+
+    private func runSemanticSearch() async {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return }
+        guard AIConfig.isConfigured else {
+            alertMessage = AIError.notConfigured.errorDescription
+            return
+        }
+        semanticBusy = true
+        defer { semanticBusy = false }
+        do {
+            semanticIDs = try await AIService.semanticSearch(query: q, items: store.items)
+            semanticQuery = q
+            if semanticIDs?.isEmpty == true {
+                alertMessage = "AI 没找到相关的物品，换个说法再试。"
+            }
+        } catch {
+            alertMessage = (error as? LocalizedError)?.errorDescription ?? "语义搜索失败：\(error.localizedDescription)"
+        }
     }
 
     private var categoryBar: some View {

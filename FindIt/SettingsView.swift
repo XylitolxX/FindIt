@@ -3,6 +3,10 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject var store: Store
 
+    @AppStorage(AIConfig.keyKey) private var apiKey = ""
+    @AppStorage(AIConfig.baseURLKey) private var baseURL = AIConfig.defaultBaseURL
+    @AppStorage(AIConfig.modelKey) private var model = AIConfig.defaultModel
+
     var body: some View {
         NavigationStack {
             List {
@@ -13,7 +17,26 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("所有记录和照片视频只存在这台手机里，不上传、不需要账号。删掉 App 数据会一起没，后续版本会加备份导出。")
+                    SecureField("API Key", text: $apiKey)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    TextField("接口地址", text: $baseURL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                    TextField("模型名", text: $model)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    LabeledContent("状态", value: apiKey.trimmingCharacters(in: .whitespaces).isEmpty
+                                   ? "未填 Key，AI 功能不可用" : "已填写，可用 AI 功能")
+                } header: {
+                    Text("联网 AI")
+                } footer: {
+                    Text("填你自己的 OpenAI 兼容接口（地址形如 https://api.openai.com/v1，模型需支持看图）。拍照识别时照片会发送到你填写的接口；语音拆解和语义搜索会发送转写文本和物品清单（名字/位置/分类/备注/关键词）。不填 Key 时这些功能不联网，语音只在本机转文字。Key 只存在这台手机里。")
+                }
+
+                Section {
+                    Text("记录和照片视频默认只存在这台手机里。删掉 App 数据会一起没，后续版本会加备份导出。")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 } header: {
@@ -21,7 +44,7 @@ struct SettingsView: View {
                 }
 
                 Section("关于") {
-                    LabeledContent("记物 FindIt", value: "1.0 框架版")
+                    LabeledContent("记物 FindIt", value: "1.1 AI 版")
                 }
             }
             .navigationTitle("设置")
