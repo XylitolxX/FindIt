@@ -127,6 +127,7 @@ struct ItemDetailView: View {
             }
             .padding(16)
         }
+        .pageGlow()
     }
 
     @ViewBuilder
@@ -156,6 +157,7 @@ struct ItemDetailView: View {
                 .tabViewStyle(.page(indexDisplayMode: item.media.count > 1 ? .automatic : .never))
                 .frame(height: 360)
                 .clipShape(RoundedRectangle(cornerRadius: Design.corner, style: .continuous))
+                .shadow(color: .black.opacity(0.14), radius: 18, y: 8)
 
                 if selectedMedia < item.media.count, item.media[selectedMedia].kind == .photo {
                     Button {

@@ -2,7 +2,57 @@ import SwiftUI
 
 enum Design {
     static let corner: CGFloat = 18
+    static let smallCorner: CGFloat = 13
+    static let pagePadding: CGFloat = 16
     static let fade = Animation.spring(response: 0.55, dampingFraction: 0.88)
+    static let press = Animation.spring(response: 0.32, dampingFraction: 0.72)
+}
+
+/// 按压回弹：所有可点卡片/按钮统一手感
+struct PressableButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(Design.press, value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == PressableButtonStyle {
+    static var pressable: PressableButtonStyle { PressableButtonStyle() }
+}
+
+/// 统一图标砖：分类/空状态/设置入口共用，强调色玻璃底
+struct IconTile: View {
+    let systemImage: String
+    var size: CGFloat = 52
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+                .fill(LinearGradient(
+                    colors: [Color.accentColor.opacity(0.20), Color.accentColor.opacity(0.08)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing))
+            Image(systemName: systemImage)
+                .font(.system(size: size * 0.42, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+extension View {
+    /// 页面柔和背景：系统底色 + 顶部一抹强调色光晕，深浅色自动适配
+    func pageGlow() -> some View {
+        background {
+            ZStack {
+                Color(.systemGroupedBackground)
+                LinearGradient(
+                    colors: [Color.accentColor.opacity(0.10), Color.clear],
+                    startPoint: .top, endPoint: .center)
+            }
+            .ignoresSafeArea()
+        }
+    }
 }
 
 extension View {
@@ -20,6 +70,7 @@ struct SoftAppear: ViewModifier {
         content
             .opacity(shown ? 1 : 0)
             .scaleEffect(shown ? 1 : 0.97)
+            .blur(radius: shown ? 0 : 3)
             .onAppear {
                 withAnimation(Design.fade.delay(delay)) { shown = true }
             }

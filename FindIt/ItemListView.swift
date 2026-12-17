@@ -269,8 +269,54 @@ struct ItemListView: View {
         }
     }
 
+    private var recentItems: [Item] {
+        Array(store.items.filter { !$0.isDraft }
+            .sorted { $0.updatedAt > $1.updatedAt }.prefix(8))
+    }
+
     private var list: some View {
         List {
+            if query.isEmpty && recentItems.count > 2 {
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            ForEach(recentItems) { item in
+                                NavigationLink {
+                                    ItemDetailView(itemID: item.id)
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        if let cover = item.cover {
+                                            MediaThumb(ref: cover)
+                                                .frame(width: 104, height: 72)
+                                        } else {
+                                            IconTile(systemImage: Categories.icon(for: item.category),
+                                                     size: 56)
+                                                .frame(width: 104, height: 72)
+                                        }
+                                        Text(item.name)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        Text(item.location.isEmpty ? item.category : item.location)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    .frame(width: 104, alignment: .leading)
+                                    .padding(10)
+                                    .glassCard(corner: 16)
+                                }
+                                .buttonStyle(.pressable)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 0))
+                    .listRowBackground(Color.clear)
+                } header: {
+                    Text("最近记物")
+                }
+            }
             if !store.drafts.isEmpty && query.isEmpty {
                 Section {
                     ForEach(store.drafts) { draft in
@@ -413,9 +459,17 @@ struct ItemListView: View {
 
     private var emptyState: some View {
         VStack(spacing: 16) {
-            Image(systemName: "shippingbox")
-                .font(.system(size: 56))
-                .foregroundStyle(.secondary)
+            ZStack {
+                Circle()
+                    .fill(Color.accentColor.opacity(0.10))
+                    .frame(width: 132, height: 132)
+                Circle()
+                    .fill(Color.accentColor.opacity(0.07))
+                    .frame(width: 96, height: 96)
+                    .offset(x: 34, y: -22)
+                IconTile(systemImage: "shippingbox.fill", size: 76)
+                    .shadow(color: .black.opacity(0.10), radius: 14, y: 6)
+            }
             Text("东西放哪，记下来")
                 .font(.title3.weight(.semibold))
             Text("点下面按钮，写个名字，拍张照片或录段视频，\n下次想不起来放哪，搜名字就能看到。")
@@ -446,13 +500,7 @@ struct ItemRow: View {
                 MediaThumb(ref: cover)
                     .frame(width: 56, height: 56)
             } else {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color.accentColor.opacity(0.12))
-                    Image(systemName: Categories.icon(for: item.category))
-                        .foregroundStyle(Color.accentColor)
-                }
-                .frame(width: 56, height: 56)
+                IconTile(systemImage: Categories.icon(for: item.category), size: 56)
             }
 
             VStack(alignment: .leading, spacing: 3) {

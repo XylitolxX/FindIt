@@ -13,7 +13,8 @@ targets:
       path: FindIt/Info.plist
       properties:
         CFBundleDisplayName: 记物
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: LaunchBackground
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:

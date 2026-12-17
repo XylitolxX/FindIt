@@ -21,6 +21,7 @@ struct AssistantView: View {
     @State private var messages: [Message] = []
     @State private var input = ""
     @State private var busy = false
+    @State private var updatingItem: Item?
     @StateObject private var speech = SpeechRecognizer()
     @FocusState private var inputFocused: Bool
 
@@ -62,6 +63,9 @@ struct AssistantView: View {
                 }
             }
             inputBar
+        }
+        .sheet(item: $updatingItem) { item in
+            UpdateLocationView(item: item)
         }
         .navigationTitle("AI 找物助手")
         .navigationBarTitleDisplayMode(.inline)
@@ -144,13 +148,7 @@ struct AssistantView: View {
                     MediaThumb(ref: cover)
                         .frame(width: 52, height: 52)
                 } else {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 13, style: .continuous)
-                            .fill(Color.accentColor.opacity(0.12))
-                        Image(systemName: Categories.icon(for: item.category))
-                            .foregroundStyle(Color.accentColor)
-                    }
-                    .frame(width: 52, height: 52)
+                    IconTile(systemImage: Categories.icon(for: item.category), size: 52)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name)
@@ -187,7 +185,14 @@ struct AssistantView: View {
             .background(Color.secondary.opacity(0.08),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
+        .contextMenu {
+            Button {
+                updatingItem = item
+            } label: {
+                Label("更新位置", systemImage: "location.fill.viewfinder")
+            }
+        }
     }
 
     private var inputBar: some View {
