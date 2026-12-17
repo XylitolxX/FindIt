@@ -1,13 +1,62 @@
 import Foundation
 import UIKit
 
-/// 联网 AI 配置：用户在设置页自填 OpenAI 兼容接口，App 不硬编码任何 Key。
+/// AI 服务商预设：只收录默认模型同时支持视觉拍照识别 + 文本语音拆解/语义搜索的，
+/// 纯文本模型不进预设，避免用户选错导致拍照识别用不了。
+struct AIProviderPreset: Identifiable {
+    let id: String
+    let name: String
+    let baseURL: String
+    let model: String
+    let note: String
+}
+
+enum AIProviders {
+    static let customID = "custom"
+    static let presets: [AIProviderPreset] = [
+        .init(id: "openai", name: "OpenAI", baseURL: "https://api.openai.com/v1",
+              model: "gpt-4o-mini", note: "支持看图"),
+        .init(id: "anthropic", name: "Anthropic Claude", baseURL: "https://api.anthropic.com/v1",
+              model: "claude-sonnet-5", note: "支持看图 · 官方 OpenAI 兼容端点"),
+        .init(id: "gemini", name: "Google Gemini", baseURL: "https://generativelanguage.googleapis.com/v1beta/openai",
+              model: "gemini-4-hydrogen", note: "支持看图 · OpenAI 兼容端点（beta）"),
+        .init(id: "deepseek", name: "DeepSeek", baseURL: "https://api.deepseek.com",
+              model: "deepseek-v4-flash-vision-exp", note: "支持看图 · 视觉实验模型，纯文本模型不能识别照片"),
+        .init(id: "qwen", name: "通义千问 Qwen", baseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+              model: "qwen3-vl-plus", note: "支持看图 · 百炼新域名需换业务空间 ID，Key 按地域绑定"),
+        .init(id: "kimi", name: "Kimi 月之暗面", baseURL: "https://api.moonshot.cn/v1",
+              model: "kimi-k3", note: "支持看图 · 中国站 Key，国际站改 api.moonshot.ai"),
+        .init(id: "glm", name: "智谱 GLM", baseURL: "https://open.bigmodel.cn/api/paas/v4",
+              model: "glm-4.6v", note: "支持看图"),
+        .init(id: "doubao", name: "豆包（火山方舟）", baseURL: "https://ark.cn-beijing.volces.com/api/v3",
+              model: "doubao-seed-2-1-pro-260915", note: "支持看图 · 需先在方舟控制台开通该模型"),
+        .init(id: "siliconflow", name: "硅基流动 SiliconFlow", baseURL: "https://api.siliconflow.cn/v1",
+              model: "Qwen/Qwen3-VL-8B-Instruct", note: "支持看图 · 聚合平台，一个 Key 用多家模型"),
+        .init(id: "openrouter", name: "OpenRouter", baseURL: "https://openrouter.ai/api/v1",
+              model: "openai/gpt-4o-mini", note: "支持看图 · 聚合平台，模型名形如 厂商/模型"),
+    ]
+    static func preset(id: String) -> AIProviderPreset? {
+        presets.first { $0.id == id }
+    }
+}
+
+/// 联网 AI 配置：用户在设置页选服务商预设或自填 OpenAI 兼容接口，App 不硬编码任何 Key。
 enum AIConfig {
     static let keyKey = "ai_api_key"
     static let baseURLKey = "ai_base_url"
     static let modelKey = "ai_model"
+    static let providerKey = "ai_provider"
+    static let visionKey = "ai_vision_supported"
     static let defaultBaseURL = "https://api.openai.com/v1"
     static let defaultModel = "gpt-4o-mini"
+
+    static var providerID: String {
+        UserDefaults.standard.string(forKey: providerKey) ?? "openai"
+    }
+    /// 当前模型是否支持看图：预设默认模型都支持；自定义/改模型后由用户在设置里确认
+    static var visionSupported: Bool {
+        UserDefaults.standard.object(forKey: visionKey) as? Bool ?? true
+    }
 
     static var apiKey: String {
         (UserDefaults.standard.string(forKey: keyKey) ?? "")
@@ -35,6 +84,7 @@ struct AIRecognition {
 
 enum AIError: LocalizedError {
     case notConfigured
+    case visionUnsupported
     case badURL
     case http(Int, String)
     case emptyResponse
@@ -44,6 +94,8 @@ enum AIError: LocalizedError {
         switch self {
         case .notConfigured:
             return "还没填 AI 接口的 API Key，请先到「设置 → 联网 AI」填写。"
+        case .visionUnsupported:
+            return "当前模型不支持看图，拍照识别用不了（语音拆解和语义搜索不受影响）。请到「设置 → 联网 AI」选一个支持看图的服务商预设，或把模型换成视觉多模态模型。"
         case .badURL:
             return "接口地址不对，请到设置里检查，形如 https://api.openai.com/v1。"
         case .http(let code, let body):
@@ -78,11 +130,14 @@ enum AIService {
         request.timeoutInterval = 60
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(AIConfig.apiKey)", forHTTPHeaderField: "Authorization")
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "model": AIConfig.model,
-            "messages": messages,
-            "temperature": 0.2
+            "messages": messages
         ]
+        // Kimi 当前模型 temperature 为固定值，传非固定值会报错，故不传
+        if AIConfig.providerID != "kimi" && !base.contains("moonshot") {
+            body["temperature"] = 0.2
+        }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -129,6 +184,7 @@ enum AIService {
 
     /// 拍照识别：照片发到用户填写的视觉接口
     static func recognize(image: UIImage) async throws -> AIRecognition {
+        guard AIConfig.visionSupported else { throw AIError.visionUnsupported }
         let resized = image.resized(maxDimension: 1024)
         guard let jpeg = resized.jpegData(compressionQuality: 0.7) else {
             throw AIError.parseFailed

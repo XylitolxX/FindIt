@@ -6,6 +6,8 @@ struct SettingsView: View {
     @AppStorage(AIConfig.keyKey) private var apiKey = ""
     @AppStorage(AIConfig.baseURLKey) private var baseURL = AIConfig.defaultBaseURL
     @AppStorage(AIConfig.modelKey) private var model = AIConfig.defaultModel
+    @AppStorage(AIConfig.providerKey) private var providerID = "openai"
+    @AppStorage(AIConfig.visionKey) private var visionSupported = true
     @AppStorage(SpeechLanguage.defaultsKey) private var speechLocale = SpeechLanguage.mandarin.rawValue
 
     var body: some View {
@@ -15,6 +17,51 @@ struct SettingsView: View {
                     LabeledContent("已记物品", value: "\(store.items.count) 件")
                     LabeledContent("照片和视频", value: "\(store.totalMediaCount) 个")
                     LabeledContent("占用空间", value: formattedBytes)
+                }
+
+                Section {
+                    ForEach(AIProviders.presets) { preset in
+                        Button {
+                            select(preset)
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(preset.name)
+                                        .foregroundStyle(.primary)
+                                    Text("\(preset.model) · \(preset.note)")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if providerID == preset.id {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                            }
+                        }
+                    }
+                    Button {
+                        providerID = AIProviders.customID
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("自定义")
+                                    .foregroundStyle(.primary)
+                                Text("自己填接口地址和模型名，模型需支持看图")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if providerID == AIProviders.customID {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("AI 服务商")
+                } footer: {
+                    Text("预设只收录默认模型同时支持看图和文本的，选了自动填接口地址和模型名，你只需填自己的 API Key。模型名可改，改成纯文本模型后记得关掉下面「支持看图」，拍照识别会给出提示，语音拆解和语义搜索不受影响。")
                 }
 
                 Section {
@@ -28,13 +75,16 @@ struct SettingsView: View {
                     TextField("模型名", text: $model)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                    Toggle("当前模型支持看图（拍照识别）", isOn: $visionSupported)
                     LabeledContent("状态", value: apiKey.trimmingCharacters(in: .whitespaces).isEmpty
                                    ? "未填 Key，AI 功能不可用" : "已填写，可用 AI 功能")
                 } header: {
                     Text("联网 AI")
                 } footer: {
-                    Text("填你自己的 OpenAI 兼容接口（地址形如 https://api.openai.com/v1，模型需支持看图）。拍照识别时照片会发送到你填写的接口；语音拆解和语义搜索会发送转写文本和物品清单（名字/位置/分类/备注/关键词）。不填 Key 时这些功能不联网，语音只在本机转文字。Key 只存在这台手机里。")
+                    Text("拍照识别时照片会发送到所选服务商的接口；语音拆解和语义搜索会发送转写文本和物品清单（名字/位置/分类/备注/关键词）。不填 Key 时这些功能不联网，语音只在本机转文字。Key 只存在这台手机里。")
                 }
+                .onChange(of: baseURL) { _, _ in markCustomIfEdited() }
+                .onChange(of: model) { _, _ in markCustomIfEdited() }
 
                 Section {
                     ForEach(SpeechLanguage.allCases) { language in
@@ -76,6 +126,22 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("设置")
+            .onAppear { markCustomIfEdited() }
+        }
+    }
+
+    private func select(_ preset: AIProviderPreset) {
+        providerID = preset.id
+        baseURL = preset.baseURL
+        model = preset.model
+        visionSupported = true
+    }
+
+    /// 手改接口地址/模型名后与预设不一致的，自动切到「自定义」
+    private func markCustomIfEdited() {
+        guard let preset = AIProviders.preset(id: providerID) else { return }
+        if baseURL != preset.baseURL || model != preset.model {
+            providerID = AIProviders.customID
         }
     }
 
