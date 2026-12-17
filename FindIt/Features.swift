@@ -10,6 +10,7 @@ case add
 case batch
 case scan
 case search
+case voice
 case box(String)
 }
 
@@ -25,6 +26,7 @@ case "add": pending =.add
 case "batch": pending =.batch
 case "scan": pending =.scan
 case "search": pending =.search
+case "voice": pending =.voice
 case "box":
 let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
 let loc = comps?.queryItems?.first(where: { $0.name == "location"})?.value?? ""

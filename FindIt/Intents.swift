@@ -73,6 +73,20 @@ struct OpenQuickAddIntent: AppIntent {
     }
 }
 
+/// 打开 App 直接进语音：长按说话，问句找物、陈述句记物自动判断
+struct OpenVoiceIntent: AppIntent {
+    static var title: LocalizedStringResource = "语音找物记物"
+    static var description = IntentDescription("打开记物开始听你说话，问东西在哪就帮你找，说放在哪就帮你记。")
+    static var openAppWhenRun: Bool = true
+
+    func perform() async throws -> some IntentResult {
+        await MainActor.run {
+            AppRouter.shared.pending = .voice
+        }
+        return .result()
+    }
+}
+
 struct FindItShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -92,6 +106,16 @@ struct FindItShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "查东西放哪",
             systemImageName: "magnifyingglass"
+        )
+        AppShortcut(
+            intent: OpenVoiceIntent(),
+            phrases: [
+                "用\(.applicationName)语音找东西",
+                "跟\(.applicationName)说话找东西",
+                "用\(.applicationName)语音记东西"
+            ],
+            shortTitle: "语音找物记物",
+            systemImageName: "mic.fill"
         )
         AppShortcut(
             intent: OpenQuickAddIntent(),

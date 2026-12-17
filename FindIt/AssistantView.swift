@@ -5,6 +5,9 @@ import SwiftUI
 /// 无 Key 时退回本地关键词匹配并提示填 Key。
 struct AssistantView: View {
     @EnvironmentObject var store: Store
+    /// 语音入口问句直达：打开就自动提问
+    var initialQuestion: String = ""
+    @State private var sentInitial = false
 
     struct Message: Identifiable {
         let id = UUID()
@@ -62,6 +65,12 @@ struct AssistantView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: speech.transcript) { _, text in
             if speech.isRecording && !text.isEmpty { input = text }
+        }
+        .onAppear {
+            guard !sentInitial, !initialQuestion.isEmpty else { return }
+            sentInitial = true
+            input = initialQuestion
+            Task { await send() }
         }
     }
 
