@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 
 /// 草稿媒体：已有引用，或刚拍/刚选还没落盘的
 struct DraftMedia: Identifiable {
@@ -7,6 +8,8 @@ struct DraftMedia: Identifiable {
     var existing: MediaRef?
     var image: UIImage?
     var videoURL: URL?
+    /// 视频关键帧封面：缩略图展示 + AI 识别用，不单独落盘成照片
+    var coverImage: UIImage?
 }
 
 /// 添加 / 编辑物品。随手记：名字 → 拍照录像 → 位置备注
@@ -43,6 +46,8 @@ struct ItemEditView: View {
     @State private var isConsumable = false
     @State private var remainingPercent = 100.0
     @State private var unit = ""
+    @State private var showingVoiceDescribe = false
+    @State private var pendingVoiceDescribe = false
     @State private var duplicateWarning: [Item] = []
     @State private var showingDuplicate = false
     @State private var extraFields: [String: String] = [:]
@@ -56,39 +61,9 @@ struct ItemEditView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("物品名字，比如：护照、备用钥匙", text: $name)
-                        .font(.title3)
-                        .focused($nameFocused)
-                        .submitLabel(.next)
-                }
-
-                Section {
-                    Button {
-                        Task { await toggleVoice() }
-                    } label: {
-                        Label(speech.isRecording ? "停止说话" : "语音记物：说一句放哪了",
-                              systemImage: speech.isRecording ? "stop.circle.fill" : "mic.fill")
-                            .foregroundStyle(speech.isRecording ? .red : Color.accentColor)
-                    }
-                    if speech.isRecording || !speech.transcript.isEmpty {
-                        Text(speech.transcript.isEmpty ? "正在听…比如「护照放在书房保险箱」" : speech.transcript)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    if aiBusy {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                            Text("AI 识别中…").font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                } footer: {
-                    Text("语音在本机转成文字；填了 AI Key 后会自动拆出物品名和位置，没填就把原话填进备注。")
-                }
-
                 Section("拍下放在哪") {
                     if drafts.isEmpty {
-                        Text("拍一张照片或录一段视频，以后照着找。")
+                        Text("先拍一张照片或录一段视频，拍完说话描述就行，不用打字。")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -110,9 +85,46 @@ struct ItemEditView: View {
                     Button {
                         Task { await recognizePhoto() }
                     } label: {
-                        Label("AI 识别照片，自动填名字和位置", systemImage: "sparkles")
+                        Label("AI 识别照片+语音描述，自动填好", systemImage: "sparkles")
                     }
-                    .disabled(aiBusy || firstPhoto == nil)
+                    .disabled(aiBusy || drafts.isEmpty)
+                    if !drafts.isEmpty {
+                        Button {
+                            showingVoiceDescribe = true
+                        } label: {
+                            Label("语音描述这件东西", systemImage: "mic.fill")
+                        }
+                    }
+                }
+
+                Section {
+                    TextField("物品名字，比如：护照、备用钥匙", text: $name)
+                        .font(.title3)
+                        .focused($nameFocused)
+                        .submitLabel(.next)
+                }
+
+                Section {
+                    Button {
+                        Task { await toggleVoice() }
+                    } label: {
+                        Label(speech.isRecording ? "停止说话" : "语音描述：说一句是什么、放哪了",
+                              systemImage: speech.isRecording ? "stop.circle.fill" : "mic.fill")
+                            .foregroundStyle(speech.isRecording ? .red : Color.accentColor)
+                    }
+                    if speech.isRecording || !speech.transcript.isEmpty {
+                        Text(speech.transcript.isEmpty ? "正在听…比如「护照放在书房保险箱」" : speech.transcript)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    if aiBusy {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("AI 识别中…").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                } footer: {
+                    Text("语音在本机转成文字；填了 AI Key 后会自动拆出物品名和位置，没填就把原话填进备注。")
                 }
 
                 Section("位置") {
@@ -289,13 +301,33 @@ struct ItemEditView: View {
                         .fontWeight(.semibold)
                 }
             }
-            .sheet(item: $pickerMode) { mode in
+            .sheet(item: $pickerMode, onDismiss: {
+                // 拍完自动进入语音描述（可跳过），解放双手不用打字
+                if pendingVoiceDescribe {
+                    pendingVoiceDescribe = false
+                    showingVoiceDescribe = true
+                }
+            }) { mode in
                 CameraPicker(mode: mode) { image in
+                    if isNew && drafts.isEmpty { pendingVoiceDescribe = true }
                     drafts.append(DraftMedia(kind: .photo, image: image))
                 } onVideo: { url in
-                    drafts.append(DraftMedia(kind: .video, videoURL: url))
+                    if isNew && drafts.isEmpty { pendingVoiceDescribe = true }
+                    let draft = DraftMedia(kind: .video, videoURL: url)
+                    drafts.append(draft)
+                    Task { await loadVideoCover(for: draft.id, url: url) }
                 }
                 .ignoresSafeArea()
+            }
+            .sheet(isPresented: $showingVoiceDescribe) {
+                VoiceDescribeView(
+                    speech: speech,
+                    coverImage: firstVisualSync,
+                    busy: aiBusy,
+                    onStart: { await startDescribe() },
+                    onFinish: { await finishVoiceDescribe() }
+                )
+                .presentationDetents([.medium, .large])
             }
             .alert("提示", isPresented: Binding(
                 get: { alertMessage != nil },
@@ -336,9 +368,8 @@ struct ItemEditView: View {
                     remainingPercent = Double(existing.remainingPercent)
                     unit = existing.unit
                     extraFields = existing.extraFields
-                } else {
-                    nameFocused = true
                 }
+                // 新建不自动弹键盘：先拍照/录像，再语音描述，全程少打字
             }
         }
     }
@@ -366,6 +397,17 @@ struct ItemEditView: View {
                         .resizable()
                         .scaledToFill()
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                } else if let cover = draft.coverImage {
+                    ZStack {
+                        Image(uiImage: cover)
+                            .resizable()
+                            .scaledToFill()
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        Image(systemName: "play.circle.fill")
+                            .font(.title2)
+                            .foregroundStyle(.white)
+                            .shadow(radius: 4)
+                    }
                 } else {
                     ZStack {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -408,10 +450,144 @@ struct ItemEditView: View {
 
     private func apply(_ result: AIRecognition) {
         if !result.name.isEmpty { name = result.name }
-        if !result.location.isEmpty { location = result.location }
+        if !result.location.isEmpty {
+            location = result.location
+            syncHierarchy(from: result.location)
+        }
         if !result.category.isEmpty { category = result.category }
+        if !result.note.isEmpty {
+            note = note.isEmpty ? result.note : note + "；" + result.note
+        }
         if !result.keywords.isEmpty {
             keywordsText = result.keywords.joined(separator: " ")
+        }
+    }
+
+    /// 已有草稿里能直接拿到的视觉图（照片或视频关键帧），给语音描述页做封面
+    private var firstVisualSync: UIImage? {
+        for draft in drafts {
+            if let image = draft.image { return image }
+            if let cover = draft.coverImage { return cover }
+            if let existing = draft.existing, existing.kind == .photo,
+               let image = UIImage(contentsOfFile: store.mediaURL(existing).path) {
+                return image
+            }
+        }
+        return nil
+    }
+
+    /// 第一张可识别图：照片，或视频关键帧（新录的现场抽，已存的抽首帧）
+    private func firstVisualImage() async -> UIImage? {
+        if let sync = firstVisualSync { return sync }
+        for draft in drafts {
+            if let url = draft.videoURL {
+                if let cover = await Self.videoKeyframe(url: url) {
+                    if let index = drafts.firstIndex(where: { $0.id == draft.id }) {
+                        drafts[index].coverImage = cover
+                    }
+                    return cover
+                }
+            }
+            if let existing = draft.existing, existing.kind == .video {
+                return await MediaThumb.loadThumb(url: store.mediaURL(existing), kind: .video)
+            }
+        }
+        return nil
+    }
+
+    /// 录像取关键帧做封面和 AI 识别（取中段一帧，避开开头晃动）
+    private static func videoKeyframe(url: URL) async -> UIImage? {
+        let asset = AVURLAsset(url: url)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 1024, height: 1024)
+        var seconds = 0.5
+        if let duration = try? await asset.load(.duration) {
+            let total = CMTimeGetSeconds(duration)
+            if total.isFinite && total > 1 { seconds = min(total / 2, 3) }
+        }
+        let time = CMTime(seconds: seconds, preferredTimescale: 600)
+        guard let cg = try? await generator.image(at: time).image else { return nil }
+        return UIImage(cgImage: cg)
+    }
+
+    private func loadVideoCover(for id: UUID, url: URL) async {
+        guard let cover = await Self.videoKeyframe(url: url),
+              let index = drafts.firstIndex(where: { $0.id == id }) else { return }
+        drafts[index].coverImage = cover
+    }
+
+    private func startDescribe() async {
+        if !speech.isRecording {
+            await speech.start()
+        }
+    }
+
+    /// 语音描述说完：转写 + 照片/视频关键帧合并 AI 填表；无 Key 本地拆句。
+    /// 返回 nil 表示填好可关浮层；返回文字表示有提示要留在浮层里看。
+    private func finishVoiceDescribe() async -> String? {
+        let text = speech.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        speech.stop()
+        let image = await firstVisualImage()
+        guard AIConfig.isConfigured else {
+            localFill(fromVoice: text)
+            return nil
+        }
+        aiBusy = true
+        defer { aiBusy = false }
+        do {
+            let result: AIRecognition
+            if let image, AIConfig.visionSupported {
+                result = try await AIService.recognize(image: image, voiceText: text)
+            } else if !text.isEmpty {
+                result = try await AIService.parseVoiceText(text)
+            } else if let image {
+                result = try await AIService.recognize(image: image)
+            } else {
+                return nil
+            }
+            apply(result)
+            return nil
+        } catch {
+            localFill(fromVoice: text)
+            let message = (error as? LocalizedError)?.errorDescription ?? "AI 识别失败。"
+            return message + "已先按你说的话填好，点「先这样」回去检查保存。"
+        }
+    }
+
+    /// 无 Key 本地拆句：原话进备注，再按「X放在Y」粗拆名字/位置，本地规则归类
+    private func localFill(fromVoice text: String) {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        if !note.contains(clean) {
+            note = note.isEmpty ? clean : note + "；" + clean
+        }
+        let separators = ["放在", "放进", "放到", "收在", "存在", "搁在", "在"]
+        for sep in separators {
+            guard let range = clean.range(of: sep) else { continue }
+            var namePart = String(clean[..<range.lowerBound])
+            var locPart = String(clean[range.upperBound...])
+            for prefix in ["这是", "这个是", "把", "我把"] where namePart.hasPrefix(prefix) {
+                namePart = String(namePart.dropFirst(prefix.count))
+            }
+            namePart = namePart.trimmingCharacters(in: CharacterSet(charactersIn: " ，,。"))
+            locPart = locPart.trimmingCharacters(in: CharacterSet(charactersIn: " ，,。了"))
+            if name.trimmingCharacters(in: .whitespaces).isEmpty,
+               !namePart.isEmpty, namePart.count <= 12 {
+                name = namePart
+            }
+            if location.isEmpty, !locPart.isEmpty, locPart.count <= 30 {
+                location = locPart
+                syncHierarchy(from: locPart)
+            }
+            break
+        }
+        if name.trimmingCharacters(in: .whitespaces).isEmpty, clean.count <= 12 {
+            name = clean
+        }
+        if category == "其他" || category == Categories.uncategorized,
+           let local = LocalClassifier.classify(name: name, note: note, keywords: parsedKeywords) {
+            category = local
         }
     }
 
@@ -420,14 +596,16 @@ struct ItemEditView: View {
             alertMessage = AIError.notConfigured.errorDescription
             return
         }
-        guard let image = firstPhoto else {
-            alertMessage = "先拍一张照片或从相册选一张，再点 AI 识别。"
+        guard let image = await firstVisualImage() else {
+            alertMessage = "先拍一张照片、录一段视频或从相册选一个，再点 AI 识别。"
             return
         }
         aiBusy = true
         defer { aiBusy = false }
         do {
-            apply(try await AIService.recognize(image: image))
+            apply(try await AIService.recognize(
+                image: image,
+                voiceText: speech.transcript.trimmingCharacters(in: .whitespacesAndNewlines)))
         } catch {
             alertMessage = (error as? LocalizedError)?.errorDescription ?? "识别失败：\(error.localizedDescription)"
         }
@@ -435,22 +613,8 @@ struct ItemEditView: View {
 
     private func toggleVoice() async {
         if speech.isRecording {
-            speech.stop()
-            let text = speech.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else { return }
-            guard AIConfig.isConfigured else {
-                // 无 Key：原话进备注，名字空着就先填原话方便改
-                if note.isEmpty { note = text }
-                if name.trimmingCharacters(in: .whitespaces).isEmpty { name = text }
-                return
-            }
-            aiBusy = true
-            defer { aiBusy = false }
-            do {
-                apply(try await AIService.parseVoiceText(text))
-            } catch {
-                if note.isEmpty { note = text }
-                alertMessage = (error as? LocalizedError)?.errorDescription ?? "拆解失败，原话已填进备注。"
+            if let message = await finishVoiceDescribe() {
+                alertMessage = message
             }
         } else {
             await speech.start()
@@ -590,6 +754,136 @@ struct ItemEditView: View {
         dismiss()
     }
 
+}
+
+/// 拍完自动进入的语音描述浮层：大按钮、少步骤，说完一键填好，可跳过。
+/// 只是添加流程的一步，复用现有 SpeechRecognizer 与 AI 合并填表，不单独做一套。
+struct VoiceDescribeView: View {
+    @ObservedObject var speech: SpeechRecognizer
+    var coverImage: UIImage?
+    var busy: Bool
+    var onStart: () async -> Void
+    /// 返回 nil 关浮层；返回文字留在浮层里提示
+    var onFinish: () async -> String?
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var finishing = false
+    @State private var hint: String?
+
+    var body: some View {
+        VStack(spacing: 18) {
+            VStack(spacing: 6) {
+                Text("说说这件东西")
+                    .font(.title2.bold())
+                Text("比如「护照，放在书房保险箱里」\n说完自动填名字、位置和分类，不用打字")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.top, 22)
+
+            if let coverImage {
+                Image(uiImage: coverImage)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 120, height: 120)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .shadow(radius: 6, y: 3)
+            }
+
+            Text(speech.transcript.isEmpty
+                 ? (speech.isRecording ? "正在听…" : "点下面大按钮开始说")
+                 : speech.transcript)
+                .font(.title3)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 64)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(Color.secondary.opacity(0.10),
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+            if let hint {
+                Text(hint)
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+            }
+            if let error = speech.errorMessage, !speech.isRecording {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+            }
+
+            Button {
+                Task {
+                    if speech.isRecording {
+                        await finish()
+                    } else {
+                        hint = nil
+                        await onStart()
+                    }
+                }
+            } label: {
+                Label(speech.isRecording ? "说完了，自动填好" : "开始说话",
+                      systemImage: speech.isRecording ? "checkmark.circle.fill" : "mic.fill")
+                    .font(.title3.bold())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(finishing || busy)
+
+            HStack(spacing: 12) {
+                Button("重新说") {
+                    speech.stop()
+                    speech.transcript = ""
+                    hint = nil
+                    Task { await onStart() }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .disabled(finishing || busy)
+
+                Button(hint == nil ? "跳过" : "先这样，回去检查") {
+                    speech.stop()
+                    dismiss()
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .disabled(finishing || busy)
+            }
+            .buttonStyle(.bordered)
+
+            if finishing || busy {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("AI 正在合并照片和你说的话填表…")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 20)
+        .task {
+            // 拍完自动开始听，真正的解放双手；没权限会在浮层里提示，可跳过
+            await onStart()
+        }
+        .onDisappear {
+            if speech.isRecording { speech.stop() }
+        }
+    }
+
+    private func finish() async {
+        finishing = true
+        defer { finishing = false }
+        if let message = await onFinish() {
+            hint = message
+        } else {
+            dismiss()
+        }
+    }
 }
 
 extension PickerMode: Identifiable {

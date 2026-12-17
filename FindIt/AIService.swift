@@ -79,6 +79,7 @@ struct AIRecognition {
     var name: String = ""
     var location: String = ""
     var category: String = ""
+    var note: String = ""
     var keywords: [String] = []
 }
 
@@ -168,6 +169,7 @@ enum AIService {
         var result = AIRecognition()
         result.name = (dict["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         result.location = (dict["location"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        result.note = (dict["note"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let cat = (dict["category"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         // 允许 AI 建议新分类（简短名词），保存时自动加入分类列表；太长/太怪的丢弃防分类爆炸
         result.category = (cat.count >= 1 && cat.count <= 6) ? cat : ""
@@ -204,18 +206,24 @@ enum AIService {
 
     private static var categoryRule: String { "分类先按大类兜底（任何生活物品都能归进某个大类），再在大类下选最贴切的子类，category 只填子类名。分类体系（大类[子类]）：\(categoryHint)。实在特殊的才填「其他」，或建议一个简短新子类（2-4 个字，不要和已有子类近义重复）。" }
 
-    /// 拍照识别：照片发到用户填写的视觉接口
-    static func recognize(image: UIImage) async throws -> AIRecognition {
+    /// 拍照识别：照片发到用户填写的视觉接口。
+    /// voiceText 是用户拍完后语音描述的转写，和照片合并理解：用户亲口说的名字/位置优先，
+    /// 照片补环境细节，解放双手不用打字。
+    static func recognize(image: UIImage, voiceText: String = "") async throws -> AIRecognition {
         guard AIConfig.visionSupported else { throw AIError.visionUnsupported }
         let resized = image.resized(maxDimension: 1024)
         guard let jpeg = resized.jpegData(compressionQuality: 0.7) else {
             throw AIError.parseFailed
         }
         let dataURL = "data:image/jpeg;base64," + jpeg.base64EncodedString()
+        let voice = voiceText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let voicePart = voice.isEmpty ? "" : """
+        用户刚拍完这张照片/视频，并语音描述了这件东西，转写如下：「\(voice)」。        请把语音描述和照片合并理解：用户亲口说的物品名和放置位置优先，照片用来补位置环境和细节；        两者矛盾时以用户说的为准。语音里提到的其他信息（借给谁、数量、注意事项等）放进 note。
+        """
         let prompt = """
-        这是一张记录物品放置位置的照片。请识别照片里最主要的那件物品，以及它放置的位置环境。\
+        这是一张记录物品放置位置的照片（或视频关键帧）。请识别照片里最主要的那件物品，以及它放置的位置环境。\(voicePart)\
         只返回一个 JSON 对象，不要其他文字，格式：\
-        {"name":"物品名","location":"放置位置，如卧室衣柜第二层抽屉","category":"分类","keywords":["关键词1","关键词2"]}\
+        {"name":"物品名","location":"放置位置，如卧室衣柜第二层抽屉","category":"分类","note":"备注，没有就留空","keywords":["关键词1","关键词2"]}\
         \(categoryRule)看不清的字段留空字符串，关键词给 3-6 个方便以后搜索的词，并尽量包含中英文说法，方便跨语言搜索。
         """
         let content: [[String: Any]] = [
@@ -230,7 +238,7 @@ enum AIService {
     static func parseVoiceText(_ text: String) async throws -> AIRecognition {
         let prompt = """
         用户用口语（可能是方言口语词，如粤语/台湾说法）记录了一件物品的放置位置，请按意思理解：「\(text)」。请拆解，只返回一个 JSON 对象，不要其他文字，格式：\
-        {"name":"物品名","location":"放置位置","category":"分类","keywords":["关键词1","关键词2"]}\
+        {"name":"物品名","location":"放置位置","category":"分类","note":"备注，没有就留空","keywords":["关键词1","关键词2"]}\
         \(categoryRule)没提到的字段留空字符串。用户可能用英语、日语等其他语言说话，请理解后用中文填写物品名和位置，关键词包含原文语言和中文说法。
         """
         let reply = try await chat(messages: [["role": "user", "content": prompt]])
