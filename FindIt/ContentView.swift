@@ -10,22 +10,46 @@ struct ContentView: View {
 
     @State private var showingAssistant = false
     @State private var assistantAutoVoice = false
+    @State private var selectedTab: AppTab = .items
+    @State private var assistantVoiceTrigger = 0
+    @EnvironmentObject var router: AppRouter
+
+    enum AppTab: Hashable {
+        case items, assistant, organize, mine
+    }
     @StateObject private var wakeSpeech = SpeechRecognizer()
 
     var body: some View {
         ZStack {
-            TabView {
+            // 四 Tab 原生 dock：iOS 26 系统 TabBar 即液态玻璃，宽度正常；
+            // 低版本系统材质回退。不自绘 dock。
+            TabView(selection: $selectedTab) {
                 ItemListView()
                     .tabItem {
-                        Label("记物", systemImage: "shippingbox")
+                        Label("记物", systemImage: "shippingbox.fill")
                     }
+                    .tag(AppTab.items)
+                NavigationStack {
+                    AssistantView(voiceTrigger: assistantVoiceTrigger)
+                }
+                .tabItem {
+                    Label("助手", systemImage: "sparkles")
+                }
+                .tag(AppTab.assistant)
+                OrganizeView()
+                    .tabItem {
+                        Label("收纳", systemImage: "archivebox.fill")
+                    }
+                    .tag(AppTab.organize)
                 SettingsView()
                     .tabItem {
-                        Label("设置", systemImage: "gearshape")
+                        Label("我的", systemImage: "person.crop.circle.fill")
                     }
+                    .tag(AppTab.mine)
             }
+            .nativeDock()
             // 悬浮助手球：现有 AI 找物助手的呼出入口，不单独做一套
-            if ballEnabled && !lock.isLocked && !showingAssistant {
+            if ballEnabled && !lock.isLocked && !showingAssistant && selectedTab != .assistant {
                 AssistantBall(
                     onTap: { openAssistant(autoVoice: false) },
                     onLongPress: { openAssistant(autoVoice: true) }
@@ -58,6 +82,16 @@ struct ContentView: View {
         }
         .onOpenURL { url in
             AppRouter.shared.handle(url: url)
+        }
+        .onChange(of: router.pending) { _, action in
+            guard let action else { return }
+            if action == .voice {
+                router.pending = nil
+                selectedTab = .assistant
+                assistantVoiceTrigger += 1
+            } else if selectedTab != .items {
+                selectedTab = .items
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {

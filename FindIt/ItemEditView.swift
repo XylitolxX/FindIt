@@ -19,6 +19,9 @@ struct ItemEditView: View {
 
     /// nil = 新建
     var existing: Item?
+    /// 主页「拍照记」一步直达：打开就进相机
+    var autoStartCamera = false
+    @State private var showMore = false
 
     @State private var name = ""
     @State private var location = ""
@@ -104,29 +107,6 @@ struct ItemEditView: View {
                         .submitLabel(.next)
                 }
 
-                Section {
-                    Button {
-                        Task { await toggleVoice() }
-                    } label: {
-                        Label(speech.isRecording ? "停止说话" : "语音描述：说一句是什么、放哪了",
-                              systemImage: speech.isRecording ? "stop.circle.fill" : "mic.fill")
-                            .foregroundStyle(speech.isRecording ? .red : Color.accentColor)
-                    }
-                    if speech.isRecording || !speech.transcript.isEmpty {
-                        Text(speech.transcript.isEmpty ? "正在听…比如「护照放在书房保险箱」" : speech.transcript)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    if aiBusy {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                            Text("AI 识别中…").font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                } footer: {
-                    Text("语音在本机转成文字；填了 AI Key 后会自动拆出物品名和位置，没填就把原话填进备注。")
-                }
-
                 Section("位置") {
                     TextField("放在哪，比如：卧室>衣柜>第二层抽屉", text: $location)
                     if !store.commonLocations.isEmpty {
@@ -147,6 +127,8 @@ struct ItemEditView: View {
                     TextField("关键词，空格分隔（可选）", text: $keywordsText)
                 }
 
+                Section {
+                    DisclosureGroup("更多（可选，不填也能存）", isExpanded: $showMore) {
                 Section {
                     TextField("房间，比如：卧室", text: $room)
                     TextField("柜子/家具，比如：衣柜", text: $cabinet)
@@ -243,6 +225,8 @@ struct ItemEditView: View {
                     }
                 }
 
+                    }
+                }
                 Section("分类") {
                     NavigationLink {
                         CategoryPickerView(selection: $category)
@@ -368,6 +352,21 @@ struct ItemEditView: View {
                     remainingPercent = Double(existing.remainingPercent)
                     unit = existing.unit
                     extraFields = existing.extraFields
+                }
+                if isNew {
+                    // 智能预填：位置默认上次记的位置，分类默认最常用，少选少确认
+                    if location.isEmpty {
+                        location = store.items.filter { !$0.isDraft }
+                            .sorted { $0.updatedAt > $1.updatedAt }
+                            .first(where: { !$0.location.isEmpty })?.location ?? ""
+                        if !location.isEmpty { syncHierarchy(from: location) }
+                    }
+                    if let frequent = store.usedCategoriesByFrequency.first {
+                        category = frequent
+                    }
+                    if autoStartCamera {
+                        pickerMode = .cameraPhoto
+                    }
                 }
                 // 新建不自动弹键盘：先拍照/录像，再语音描述，全程少打字
             }

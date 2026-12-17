@@ -23,7 +23,7 @@ struct AssistantBall: View {
     @State private var longFired = false
     @State private var moved = false
 
-    private let size: CGFloat = 56
+    private let size: CGFloat = 50
 
     var body: some View {
         GeometryReader { geo in

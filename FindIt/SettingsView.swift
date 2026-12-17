@@ -25,16 +25,12 @@ struct SettingsView: View {
             List {
                 Section("我的记物") {
                     LabeledContent("已记物品", value: "\(store.items.count) 件")
-                    NavigationLink {
-                        CategoryManageView()
-                    } label: {
-                        Label("智能分类管理", systemImage: "square.grid.2x2")
-                    }
                     LabeledContent("照片和视频", value: "\(store.totalMediaCount) 个")
                     LabeledContent("占用空间", value: formattedBytes)
                 }
 
                 Section {
+                    DisclosureGroup("选择服务商") {
                     ForEach(AIProviders.presets) { preset in
                         Button {
                             select(preset)
@@ -73,6 +69,7 @@ struct SettingsView: View {
                             }
                         }
                     }
+                    }
                 } header: {
                     Text("AI 服务商")
                 } footer: {
@@ -102,6 +99,7 @@ struct SettingsView: View {
                 .onChange(of: model) { _, _ in markCustomIfEdited() }
 
                 Section {
+                    DisclosureGroup("选择语言") {
                     ForEach(SpeechLanguage.allCases) { language in
                         Button {
                             if language.isSupported { speechLocale = language.rawValue }
@@ -122,46 +120,11 @@ struct SettingsView: View {
                         }
                         .disabled(!language.isSupported)
                     }
+                    }
                 } header: {
                     Text("语音识别语言")
                 } footer: {
                     Text("语音记物和语音搜索共用所选语言。吴语/上海话等方言系统不直接支持；带方言口语词或用外语说时，AI 语义搜索会跨语言按意思理解，比如用英文说也能找到中文物品名。")
-                }
-
-                Section {
-                    ForEach(store.commonLocations, id: \.self) { location in
-                        HStack {
-                            Label(location, systemImage: "mappin.and.ellipse")
-                            Spacer()
-                            NavigationLink {
-                                QRLabelView(location: location)
-                            } label: {
-                                Image(systemName: "qrcode")
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(Color.accentColor)
-                            if store.manualLocations.contains(location) {
-                                Button(role: .destructive) {
-                                    store.removeManualLocation(location)
-                                } label: {
-                                    Image(systemName: "minus.circle.fill")
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    HStack {
-                        TextField("添加常用位置，比如：储物间>货架", text: $newLocation)
-                        Button("添加") {
-                            store.addManualLocation(newLocation)
-                            newLocation = ""
-                        }
-                        .disabled(newLocation.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                } header: {
-                    Text("常用位置和二维码标签")
-                } footer: {
-                    Text("记物时位置会从这里一键选；历史用过的位置会自动沉淀进来。点二维码图标生成标签，贴在盒子抽屉上扫码查看。")
                 }
 
                 Section {
@@ -191,15 +154,6 @@ struct SettingsView: View {
 
                 Section {
                     Button {
-                        if let dir = ExportService.makeExport(store: store) {
-                            shareItems = [dir]
-                        } else {
-                            alertMessage = "导出失败，稍后再试。"
-                        }
-                    } label: {
-                        Label("搬家模式：导出全部清单+照片", systemImage: "shippingbox.and.arrow.backward")
-                    }
-                    Button {
                         if let dir = BackupService.makeBackup(store: store) {
                             shareItems = [dir]
                         } else {
@@ -216,11 +170,11 @@ struct SettingsView: View {
                 } header: {
                     Text("导出和备份")
                 } footer: {
-                    Text("搬家清单含清单.txt、清单.csv 和照片文件夹；备份是 backup.json 加媒体，重装 App 后选备份文件夹导入即可恢复。建议存到「文件」或发到电脑留底。")
+                    Text("备份是 backup.json 加媒体，重装 App 后选备份文件夹导入即可恢复。建议存到「文件」或发到电脑留底。搬家导出在「收纳」页。")
                 }
 
                 Section {
-                    Text("记录和照片视频默认只存在这台手机里。删掉 App 数据会一起没，后续版本会加备份导出。")
+                    Text("记录和照片视频默认只存在这台手机里。删掉 App 数据会一起没，记得定期备份导出。")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 } header: {
@@ -231,7 +185,7 @@ struct SettingsView: View {
                     LabeledContent("记物 FindIt", value: "1.2 全功能版")
                 }
             }
-            .navigationTitle("设置")
+            .navigationTitle("我的")
             .onAppear { markCustomIfEdited() }
             .sheet(isPresented: Binding(
                 get: { shareItems != nil },

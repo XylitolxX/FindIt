@@ -9,6 +9,8 @@ struct AssistantView: View {
     var initialQuestion: String = ""
     /// 悬浮球长按/摇一摇/唤醒词呼出：打开就开始听
     var autoVoice = false
+    /// 助手 Tab 外部触发说话（深链/Siri），变化时开始听
+    var voiceTrigger = 0
     @State private var sentInitial = false
 
     struct Message: Identifiable {
@@ -67,7 +69,7 @@ struct AssistantView: View {
         .sheet(item: $updatingItem) { item in
             UpdateLocationView(item: item)
         }
-        .navigationTitle("AI 找物助手")
+        .navigationTitle("助手")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: speech.transcript) { _, text in
             if speech.isRecording && !text.isEmpty { input = text }
@@ -84,6 +86,9 @@ struct AssistantView: View {
         }
         .onDisappear {
             if speech.isRecording { speech.stop() }
+        }
+        .onChange(of: voiceTrigger) { _, _ in
+            if !speech.isRecording { Task { await toggleVoice() } }
         }
     }
 

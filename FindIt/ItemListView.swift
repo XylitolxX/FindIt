@@ -8,6 +8,7 @@ struct ItemListView: View {
     @State private var sort: ItemSort = .recent
     @State private var categoryFilter: String?
     @State private var showingAdd = false
+    @State private var showingPhotoAdd = false
     @State private var showingBatch = false
     @State private var showingScan = false
     @State private var showingQuickCapture = false
@@ -101,11 +102,6 @@ struct ItemListView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
-                        NavigationLink {
-                            CategoryBrowseView()
-                        } label: {
-                            Label("分类主菜单", systemImage: "square.grid.2x2")
-                        }
                         Picker("排序", selection: $sort) {
                             ForEach(ItemSort.allCases) { option in
                                 Text(option.rawValue).tag(option)
@@ -116,86 +112,78 @@ struct ItemListView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button {
-                            showingQuickCapture = true
-                        } label: {
-                            Label("极速拍照记", systemImage: "camera.fill")
-                        }
-                        Button {
-                            showingAdd = true
-                        } label: {
-                            Label("记一件东西", systemImage: "plus")
-                        }
-                        Button {
-                            showingBatch = true
-                        } label: {
-                            Label("批量连拍记物", systemImage: "square.stack.3d.up")
-                        }
-                        Button {
-                            showingScan = true
-                        } label: {
-                            Label("扫码看盒子", systemImage: "qrcode.viewfinder")
-                        }
+                    Button {
+                        showingAdd = true
                     } label: {
                         Image(systemName: "plus.circle.fill")
                             .font(.title3)
                     }
+                    .accessibilityLabel("记一件东西")
                 }
             }
             .safeAreaInset(edge: .top) {
-                if !store.items.isEmpty {
-                    HStack(spacing: 10) {
-                        // AI 找物统一走悬浮助手球（点击呼出/长按说话），列表顶部不再重复放入口
+                VStack(spacing: 8) {
+                    // 主页只留两个核心动作，一步直达：拍照记 / 说话记
+                    HStack(spacing: 12) {
                         Button {
-                            Task { await toggleVoiceSearch() }
+                            showingPhotoAdd = true
                         } label: {
-                            Label(speech.isRecording ? "停止" : "语音搜索",
-                                  systemImage: speech.isRecording ? "stop.circle.fill" : "mic.fill")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(speech.isRecording ? .red : Color.accentColor)
+                            Label("拍照记", systemImage: "camera.fill")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 13)
                         }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .glassCapsule()
-                        if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                        .buttonStyle(.borderedProminent)
+                        .clipShape(Capsule())
+                        Button {
+                            assistantQuestion = ""
+                            showingAssistant = true
+                        } label: {
+                            Label("说话记 / 找", systemImage: "mic.fill")
+                                .font(.headline)
+                                .foregroundStyle(Color.accentColor)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 13)
+                                .glassCapsule()
+                        }
+                        .buttonStyle(.pressable)
+                    }
+                    if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                        HStack(spacing: 10) {
                             Button {
                                 Task { await runSemanticSearch() }
                             } label: {
-                                Label(semanticBusy ? "AI 搜索中…" : "AI 语义搜索",
+                                Label(semanticBusy ? "AI 搜索中…" : "AI 按意思找",
                                       systemImage: "sparkles")
                                     .font(.subheadline.weight(.semibold))
                             }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.bordered)
                             .clipShape(Capsule())
                             .disabled(semanticBusy)
-                        }
-                        if semanticIDs != nil {
-                            Button("清除") {
-                                semanticIDs = nil
-                                semanticQuery = ""
+                            if semanticIDs != nil {
+                                Button("清除") {
+                                    semanticIDs = nil
+                                    semanticQuery = ""
+                                }
+                                .font(.subheadline)
                             }
-                            .font(.subheadline)
+                            Spacer()
                         }
-                        Spacer()
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(.ultraThinMaterial)
                 }
-            }
-            .safeAreaInset(edge: .bottom) {
-                if !usedCategories.isEmpty || !store.rooms.isEmpty {
-                    categoryBar
-                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(.ultraThinMaterial)
             }
             .sheet(isPresented: $showingAdd) {
                 ItemEditView()
             }
+            .sheet(isPresented: $showingPhotoAdd) {
+                ItemEditView(autoStartCamera: true)
+            }
             .sheet(isPresented: $showingAssistant) {
                 NavigationStack {
-                    AssistantView(initialQuestion: assistantQuestion)
+                    AssistantView(initialQuestion: assistantQuestion, autoVoice: true)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
                                 Button("关闭") { showingAssistant = false }
@@ -267,6 +255,13 @@ struct ItemListView: View {
 
     private var list: some View {
         List {
+            if query.isEmpty && (!usedCategories.isEmpty || !store.rooms.isEmpty) {
+                Section {
+                    categoryBar
+                        .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
+                        .listRowBackground(Color.clear)
+                }
+            }
             if query.isEmpty && recentItems.count > 2 {
                 Section {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -442,10 +437,9 @@ struct ItemListView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 2)
         }
-        .background(.ultraThinMaterial)
     }
 
     private var emptyState: some View {
@@ -463,14 +457,14 @@ struct ItemListView: View {
             }
             Text("东西放哪，记下来")
                 .font(.title3.weight(.semibold))
-            Text("点下面按钮，写个名字，拍张照片或录段视频，\n下次想不起来放哪，搜名字就能看到。")
+            Text("拍张照片，说一句放哪了，就记好了。\n下次想不起来，问一句就能找到。")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Button {
-                showingAdd = true
+                showingPhotoAdd = true
             } label: {
-                Label("记第一件东西", systemImage: "plus")
+                Label("拍照记第一件", systemImage: "camera.fill")
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
             }

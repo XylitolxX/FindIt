@@ -150,3 +150,16 @@ struct ChipGlass: ViewModifier {
         }
     }
 }
+
+
+extension View {
+    /// 原生 dock：iOS 26 系统 TabBar 液态玻璃且不自动收缩变短，低版本保持系统样式
+    @ViewBuilder
+    func nativeDock() -> some View {
+        if #available(iOS 26.0, *) {
+            self.tabBarMinimizeBehavior(.never)
+        } else {
+            self
+        }
+    }
+}
