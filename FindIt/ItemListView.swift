@@ -145,17 +145,7 @@ struct ItemListView: View {
             .safeAreaInset(edge: .top) {
                 if !store.items.isEmpty {
                     HStack(spacing: 10) {
-                        Button {
-                            showingAssistant = true
-                        } label: {
-                            Label("AI 找物", systemImage: "sparkles")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Color.accentColor)
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .glassCapsule()
+                        // AI 找物统一走悬浮助手球（点击呼出/长按说话），列表顶部不再重复放入口
                         Button {
                             Task { await toggleVoiceSearch() }
                         } label: {
