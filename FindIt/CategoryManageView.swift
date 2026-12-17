@@ -257,62 +257,265 @@ struct CategoryManageView: View {
 }
 
 
-/// 按类别进入子菜单浏览
+/// 分类主菜单：一级大类（兜底覆盖全部生活物品）-> 二级子类 -> 三级物品列表 -> 详情。
+/// 列表页的搜索和全部视图不受层级影响，这里只做归类浏览。
 struct CategoryBrowseView: View {
     @EnvironmentObject var store: Store
 
+    /// 大类 + 该大类下实际出现的子类（默认子类全展示，空的置灰；自定义子类归「自定义」）
+    private var groups: [(group: CategoryGroup, categories: [String], count: Int)] {
+        var result: [(CategoryGroup, [String], Int)] = Categories.groups.map { group in
+            let count = group.categories.reduce(0) { $0 + store.categoryCount($1) }
+                + (group.name == "其他" ? store.categoryCount(Categories.uncategorized) : 0)
+            return (group, group.categories, count)
+        }
+        let custom = store.customCategories.filter { !Categories.presets.contains($0) }
+        if !custom.isEmpty {
+            let count = custom.reduce(0) { $0 + store.categoryCount($1) }
+            result.insert((CategoryGroup(name: "自定义", icon: "tag", categories: custom),
+                           custom, count), at: result.count - 1)
+        }
+        return result
+    }
+
     var body: some View {
         List {
-            ForEach(store.usedCategoriesByFrequency, id: \.self) { category in
+            Section {
                 NavigationLink {
-                    CategoryItemsView(category: category)
+                    CategoryItemsView(category: nil)
                 } label: {
-                    HStack {
-                        Label(category, systemImage: Categories.icon(for: category))
+                    HStack(spacing: 12) {
+                        Image(systemName: "square.grid.2x2")
+                            .font(.title3)
+                            .foregroundStyle(Color.accentColor)
+                            .frame(width: 36, height: 36)
+                            .glassCapsule()
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("全部物品").font(.headline)
+                            Text("不分类直接看").font(.caption).foregroundStyle(.secondary)
+                        }
                         Spacer()
-                        Text("\(store.categoryCount(category)) 件")
-                            .foregroundStyle(.secondary)
+                        Text("\(store.items.count) 件").foregroundStyle(.secondary)
                     }
+                    .padding(.vertical, 2)
                 }
             }
-            if store.categoryCount(Categories.uncategorized) > 0 {
-                NavigationLink {
-                    CategoryItemsView(category: Categories.uncategorized)
-                } label: {
-                    HStack {
-                        Label(Categories.uncategorized, systemImage: "tray")
-                        Spacer()
-                        Text("\(store.categoryCount(Categories.uncategorized)) 件")
-                            .foregroundStyle(.secondary)
+            Section("大类") {
+                ForEach(Array(groups.enumerated()), id: \.element.group.id) { index, entry in
+                    NavigationLink {
+                        CategoryGroupView(group: entry.group, categories: entry.categories)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: entry.group.icon)
+                                .font(.title3)
+                                .foregroundStyle(Color.accentColor)
+                                .frame(width: 36, height: 36)
+                                .glassCapsule()
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.group.name).font(.headline)
+                                Text(entry.categories.joined(separator: " · "))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Text("\(entry.count) 件")
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 2)
+                        .opacity(entry.count == 0 ? 0.55 : 1)
                     }
+                    .softAppear(delay: min(Double(index) * 0.04, 0.3))
                 }
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("按类别看")
+        .navigationTitle("分类")
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
             if store.items.isEmpty {
-                ContentUnavailableView("还没记东西", systemImage: "shippingbox")
+                ContentUnavailableView("还没记东西", systemImage: "shippingbox",
+                                       description: Text("记了东西后，这里按大类、子类一层层找。"))
             }
         }
     }
 }
 
-struct CategoryItemsView: View {
+/// 二级菜单：大类下的子类，点进子类看物品
+struct CategoryGroupView: View {
     @EnvironmentObject var store: Store
-    let category: String
+    let group: CategoryGroup
+    let categories: [String]
 
     var body: some View {
-        List(store.items.filter { $0.category == category }) { item in
-            NavigationLink {
-                ItemDetailView(itemID: item.id)
-            } label: {
-                ItemRow(item: item)
+        List {
+            Section {
+                ForEach(Array(categories.enumerated()), id: \.element) { index, category in
+                    NavigationLink {
+                        CategoryItemsView(category: category)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: Categories.icon(for: category))
+                                .foregroundStyle(Color.accentColor)
+                                .frame(width: 32, height: 32)
+                                .glassCapsule()
+                            Text(category).font(.body.weight(.medium))
+                            Spacer()
+                            Text("\(store.categoryCount(category)) 件")
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 2)
+                        .opacity(store.categoryCount(category) == 0 ? 0.5 : 1)
+                    }
+                    .softAppear(delay: min(Double(index) * 0.04, 0.3))
+                }
+                if group.name == "其他", store.categoryCount(Categories.uncategorized) > 0 {
+                    NavigationLink {
+                        CategoryItemsView(category: Categories.uncategorized)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "tray")
+                                .foregroundStyle(Color.accentColor)
+                                .frame(width: 32, height: 32)
+                                .glassCapsule()
+                            Text(Categories.uncategorized).font(.body.weight(.medium))
+                            Spacer()
+                            Text("\(store.categoryCount(Categories.uncategorized)) 件")
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            } footer: {
+                Text("还没记过的子类也会显示，记了东西自动有数。实在归不进的放「其他」，智能整理会建议新子类。")
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(category)
+        .navigationTitle(group.name)
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// 三级：某子类（或全部）物品列表，带类内搜索和状态筛选，点进详情
+struct CategoryItemsView: View {
+    @EnvironmentObject var store: Store
+    /// nil = 全部物品
+    let category: String?
+    @State private var query = ""
+    @State private var onlyInPlace = false
+
+    private var items: [Item] {
+        var list = category.map { cat in store.items.filter { $0.category == cat } }
+            ?? store.items
+        if onlyInPlace {
+            list = list.filter { $0.status == .inPlace }
+        }
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if !q.isEmpty {
+            list = list.filter {
+                $0.name.localizedCaseInsensitiveContains(q)
+                    || $0.allLocations.contains { $0.localizedCaseInsensitiveContains(q) }
+                    || $0.note.localizedCaseInsensitiveContains(q)
+                    || $0.keywords.contains { $0.localizedCaseInsensitiveContains(q) }
+            }
+        }
+        return list.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Toggle("只看在原位的", isOn: $onlyInPlace)
+                    .font(.subheadline)
+            }
+            Section {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    NavigationLink {
+                        ItemDetailView(itemID: item.id)
+                    } label: {
+                        ItemRow(item: item)
+                    }
+                    .softAppear(delay: min(Double(index) * 0.04, 0.3))
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .searchable(text: $query, prompt: "在\(category ?? "全部")里搜")
+        .navigationTitle(category ?? "全部物品")
+        .navigationBarTitleDisplayMode(.inline)
+        .overlay {
+            if items.isEmpty {
+                ContentUnavailableView(
+                    query.isEmpty ? "这个分类还没记东西" : "没搜到",
+                    systemImage: category.map { Categories.icon(for: $0) } ?? "shippingbox",
+                    description: Text(query.isEmpty ? "记东西时选这个分类，就会出现在这里。" : "换个词再试。"))
+            }
+        }
+        .animation(Design.fade, value: items.map(\.id))
+    }
+}
+
+/// 编辑页分类选择：按大类分组的二级选择菜单，常用子类置顶
+struct CategoryPickerView: View {
+    @EnvironmentObject var store: Store
+    @Binding var selection: String
+    @Environment(\.dismiss) var dismiss
+
+    private var customCategories: [String] {
+        store.customCategories.filter { !Categories.presets.contains($0) }
+    }
+
+    var body: some View {
+        List {
+            if !store.usedCategoriesByFrequency.isEmpty {
+                Section("常用") {
+                    ForEach(store.usedCategoriesByFrequency.prefix(6), id: \.self) { category in
+                        row(category)
+                    }
+                }
+            }
+            ForEach(Categories.groups) { group in
+                Section(group.name) {
+                    ForEach(group.categories, id: \.self) { category in
+                        row(category)
+                    }
+                }
+            }
+            if !customCategories.isEmpty {
+                Section("自定义") {
+                    ForEach(customCategories, id: \.self) { category in
+                        row(category)
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("选分类")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ category: String) -> some View {
+        Button {
+            selection = category
+            dismiss()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: Categories.icon(for: category))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 28)
+                Text(category).foregroundStyle(.primary)
+                Spacer()
+                if store.categoryCount(category) > 0 {
+                    Text("\(store.categoryCount(category)) 件")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if selection == category {
+                    Image(systemName: "checkmark")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+        }
     }
 }

@@ -159,7 +159,7 @@ struct ItemEditView: View {
                 .onChange(of: spot) { _, _ in composeLocation() }
 
                 if !CategorySchema.fields(for: category).isEmpty || CategorySchema.hint(for: category) != nil {
-                    Section("\(category)专属") {
+                    Section("\(category)信息") {
                         ForEach(CategorySchema.fields(for: category)) { field in
                             HStack {
                                 Label(field.label, systemImage: field.icon)
@@ -232,24 +232,50 @@ struct ItemEditView: View {
                 }
 
                 Section("分类") {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(store.categoriesForPicker, id: \.self) { preset in
-                                Chip(title: preset, selected: category == preset) {
-                                    category = preset
+                    NavigationLink {
+                        CategoryPickerView(selection: $category)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: Categories.icon(for: category))
+                                .foregroundStyle(Color.accentColor)
+                                .frame(width: 28)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(category)
+                                Text(Categories.groupName(for: category))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text("选分类")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    if !store.usedCategoriesByFrequency.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(store.usedCategoriesByFrequency.prefix(6), id: \.self) { preset in
+                                    Chip(title: preset, selected: category == preset) {
+                                        category = preset
+                                    }
                                 }
                             }
+                            .padding(.vertical, 2)
                         }
-                        .padding(.vertical, 2)
                     }
                 }
             }
             .onChange(of: category) { _, newCategory in
                 guard isNew else { return }
                 // 按类别预开相关模块，无关的不出现/不打扰
-                if newCategory == "药品" { hasExpiry = true; isConsumable = true }
+                // 按类别预开相关模块：消耗类开过期+剩余量，证件开有效期，电子开保修
+                let consumableCategories: Set<String> = ["药品", "厨房用品", "清洁用品",
+                    "卫浴用品", "个护美妆", "宠物用品", "母婴用品"]
+                if consumableCategories.contains(newCategory) {
+                    hasExpiry = true; isConsumable = true
+                }
                 if newCategory == "证件" { hasExpiry = true }
-                if newCategory == "电子" { hasWarranty = true }
+                if newCategory == "电子" || newCategory == "汽车用品" { hasWarranty = true }
             }
             .navigationTitle(isNew ? "记一件东西" : "编辑")
             .navigationBarTitleDisplayMode(.inline)

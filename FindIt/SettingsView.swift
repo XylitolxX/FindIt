@@ -93,7 +93,7 @@ struct SettingsView: View {
                 } header: {
                     Text("联网 AI")
                 } footer: {
-                    Text("拍照识别时照片会发送到所选服务商的接口；语音拆解和语义搜索会发送转写文本和物品清单（名字/位置/分类/备注/关键词）。不填 Key 时这些功能不联网，语音只在本机转文字。Key 只存在这台手机里。")
+                    Text("拍照识别时照片会发送到所选服务商的接口；语音拆解、语义搜索和 AI 找物助手会发送转写/提问文本和物品清单（名字/位置/分类/状态/历史位置/备注/关键词）。不填 Key 时这些功能不联网，语音只在本机转文字。Key 只存在这台手机里。")
                 }
                 .onChange(of: baseURL) { _, _ in markCustomIfEdited() }
                 .onChange(of: model) { _, _ in markCustomIfEdited() }

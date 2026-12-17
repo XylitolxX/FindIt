@@ -10,6 +10,7 @@ struct ItemListView: View {
     @State private var showingBatch = false
     @State private var showingScan = false
     @State private var showingQuickCapture = false
+    @State private var showingAssistant = false
     @State private var roomFilter: String?
     @State private var boxLocation: String?
     @EnvironmentObject var router: AppRouter
@@ -100,7 +101,7 @@ struct ItemListView: View {
                         NavigationLink {
                             CategoryBrowseView()
                         } label: {
-                            Label("按类别看", systemImage: "square.grid.2x2")
+                            Label("分类主菜单", systemImage: "square.grid.2x2")
                         }
                         Picker("排序", selection: $sort) {
                             ForEach(ItemSort.allCases) { option in
@@ -142,6 +143,17 @@ struct ItemListView: View {
             .safeAreaInset(edge: .top) {
                 if !store.items.isEmpty {
                     HStack(spacing: 10) {
+                        Button {
+                            showingAssistant = true
+                        } label: {
+                            Label("AI 找物", systemImage: "sparkles")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.accentColor)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .glassCapsule()
                         Button {
                             Task { await toggleVoiceSearch() }
                         } label: {
@@ -187,6 +199,16 @@ struct ItemListView: View {
             }
             .sheet(isPresented: $showingAdd) {
                 ItemEditView()
+            }
+            .sheet(isPresented: $showingAssistant) {
+                NavigationStack {
+                    AssistantView()
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("关闭") { showingAssistant = false }
+                            }
+                        }
+                }
             }
             .sheet(isPresented: $showingBatch) {
                 BatchAddView()

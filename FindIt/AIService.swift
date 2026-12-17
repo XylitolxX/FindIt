@@ -192,7 +192,17 @@ enum AIService {
         return cats
     }
 
-    private static var categoryHint: String { knownCategories.joined(separator: "/") }
+    /// 分级分类清单：大类[子类/子类]，AI 先选大类再选子类，category 只填子类名
+    private static var categoryHint: String {
+        let custom = knownCategories.filter { !Categories.presets.contains($0) }
+        var hint = Categories.hierarchyHint
+        if !custom.isEmpty {
+            hint += "；自定义[\(custom.joined(separator: "/"))]"
+        }
+        return hint
+    }
+
+    private static var categoryRule: String { "分类先按大类兜底（任何生活物品都能归进某个大类），再在大类下选最贴切的子类，category 只填子类名。分类体系（大类[子类]）：\(categoryHint)。实在特殊的才填「其他」，或建议一个简短新子类（2-4 个字，不要和已有子类近义重复）。" }
 
     /// 拍照识别：照片发到用户填写的视觉接口
     static func recognize(image: UIImage) async throws -> AIRecognition {
@@ -206,7 +216,7 @@ enum AIService {
         这是一张记录物品放置位置的照片。请识别照片里最主要的那件物品，以及它放置的位置环境。\
         只返回一个 JSON 对象，不要其他文字，格式：\
         {"name":"物品名","location":"放置位置，如卧室衣柜第二层抽屉","category":"分类","keywords":["关键词1","关键词2"]}\
-        分类优先从这些已有分类里选一个：\(categoryHint)；实在都不合适才建议一个简短新分类（2-4 个字，不要和已有分类近义重复）。看不清的字段留空字符串，关键词给 3-6 个方便以后搜索的词，并尽量包含中英文说法，方便跨语言搜索。
+        \(categoryRule)看不清的字段留空字符串，关键词给 3-6 个方便以后搜索的词，并尽量包含中英文说法，方便跨语言搜索。
         """
         let content: [[String: Any]] = [
             ["type": "text", "text": prompt],
@@ -221,7 +231,7 @@ enum AIService {
         let prompt = """
         用户用口语（可能是方言口语词，如粤语/台湾说法）记录了一件物品的放置位置，请按意思理解：「\(text)」。请拆解，只返回一个 JSON 对象，不要其他文字，格式：\
         {"name":"物品名","location":"放置位置","category":"分类","keywords":["关键词1","关键词2"]}\
-        分类优先从这些已有分类里选一个：\(categoryHint)；实在都不合适才建议一个简短新分类（2-4 个字，不要和已有分类近义重复）。没提到的字段留空字符串。用户可能用英语、日语等其他语言说话，请理解后用中文填写物品名和位置，关键词包含原文语言和中文说法。
+        \(categoryRule)没提到的字段留空字符串。用户可能用英语、日语等其他语言说话，请理解后用中文填写物品名和位置，关键词包含原文语言和中文说法。
         """
         let reply = try await chat(messages: [["role": "user", "content": prompt]])
         return try recognition(from: reply)
@@ -327,8 +337,7 @@ extension AIService {
         let listData = try JSONSerialization.data(withJSONObject: list)
         let listText = String(data: listData, encoding: .utf8) ?? "[]"
         let prompt = """
-        下面是用户未分类的物品清单（JSON）。请给每件物品归一个分类，优先用已有分类：\(categoryHint)；\
-        实在都不合适才建议简短新分类（2-4 个字），不要和已有分类近义重复，分类总数尽量精简。\
+        下面是用户未分类的物品清单（JSON）。请给每件物品归类。\(categoryRule)分类总数尽量精简。\
         只返回 JSON 数组，格式 [{"id":"...","category":"分类"}]，不要其他文字。清单：\(listText)
         """
         let reply = try await chat(messages: [["role": "user", "content": prompt]])
@@ -346,5 +355,73 @@ extension AIService {
                   !cat.isEmpty, cat.count <= 6 else { return nil }
             return (id, cat)
         }
+    }
+}
+
+
+extension AIService {
+    struct AssistantReply {
+        var answer: String = ""
+        var itemIDs: [UUID] = []
+    }
+
+    /// AI 找物助手：基于本地物品清单对话式找物，多轮上下文由调用方传入最近几轮。
+    /// 返回回答文本 + 相关物品 ID（界面渲染成可点卡片，位置大字展示）。
+    static func assistantAnswer(question: String,
+                                history: [(role: String, text: String)],
+                                items: [Item]) async throws -> AssistantReply {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        let list: [[String: String]] = items.prefix(300).map { item in
+            [
+                "id": item.id.uuidString,
+                "name": item.name,
+                "group": Categories.groupName(for: item.category),
+                "category": item.category,
+                "location": item.location,
+                "extraLocations": item.extraLocations.joined(separator: "、"),
+                "status": item.status.rawValue,
+                "lentTo": item.lentTo,
+                "quantity": "\(item.quantity)",
+                "note": item.note,
+                "keywords": item.keywords.joined(separator: " "),
+                "history": item.locationHistory.suffix(3)
+                    .map { "\(formatter.string(from: $0.date)) 在 \($0.location)" }
+                    .joined(separator: "；"),
+                "lastViewed": item.lastViewedAt.map { formatter.string(from: $0) } ?? "",
+                "updated": formatter.string(from: item.updatedAt),
+                "expiry": item.expiryDate.map { formatter.string(from: $0) } ?? ""
+            ]
+        }
+        let listData = try JSONSerialization.data(withJSONObject: list)
+        let listText = String(data: listData, encoding: .utf8) ?? "[]"
+        let system = """
+        你是记物 App 的找物助手。用户懒得自己翻，问你东西在哪，你基于下面的本地物品清单回答。\
+        清单 JSON：\(listText)\
+        规则：1) 找到就直接说位置（位置层级原样说清，如「卧室>衣柜>第二层抽屉」），借出/拿走的要说明借给谁、状态；\
+        2) 问一类东西（如出国要带的）就把相关物品逐件列位置；3) 清单里没有的不要编造，明确说没记过，\
+        给相近物品和它可能在的位置、最近更新过的相关记录作线索；4) 结合历史位置和上次查看时间判断，\
+        位置可能变了就提醒；5) 回答简短口语化，先结论后细节，不要长篇。\
+        只返回一个 JSON 对象：{"answer":"回答文字","itemIDs":["相关物品id，按相关度排序，最多8个"]}，不要其他文字。
+        """
+        var messages: [[String: Any]] = [["role": "system", "content": system]]
+        for turn in history.suffix(6) {
+            messages.append(["role": turn.role, "content": turn.text])
+        }
+        messages.append(["role": "user", "content": question])
+        let reply = try await chat(messages: messages)
+        guard let dict = extractJSONObject(reply) else { throw AIError.parseFailed }
+        var result = AssistantReply()
+        result.answer = (dict["answer"] as? String ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let valid = Set(items.map(\.id))
+        var seen = Set<UUID>()
+        result.itemIDs = ((dict["itemIDs"] as? [Any]) ?? [])
+            .compactMap { $0 as? String }
+            .compactMap { UUID(uuidString: $0) }
+            .filter { valid.contains($0) && seen.insert($0).inserted }
+        if result.answer.isEmpty { throw AIError.parseFailed }
+        return result
     }
 }
