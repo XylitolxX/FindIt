@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import UIKit
 
@@ -89,7 +90,7 @@ final class Store: ObservableObject {
         for item in items where !item.location.isEmpty {
             counts[item.location, default: 0] += 1
         }
-        let history = counts.sorted { $0.value > $1.value }.map(\.key)
+        let history = counts.sorted { $0.value > $1.value }.map { $0.key }
         var result: [String] = []
         for loc in manualLocations + history where !result.contains(loc) {
             result.append(loc)

@@ -20,9 +20,9 @@ struct AddItemIntent: AppIntent {
             store.add(Item(name: itemName, location: itemLocation))
         }
         if itemLocation.isEmpty {
-            return .result(dialog: "记好了：\(itemName)。")
+            return .result(dialog: IntentDialog(stringLiteral: "记好了：\(itemName)。"))
         }
-        return .result(dialog: "记好了：\(itemName)放在\(itemLocation)。")
+        return .result(dialog: IntentDialog(stringLiteral: "记好了：\(itemName)放在\(itemLocation)。"))
     }
 }
 

@@ -22,35 +22,35 @@ static let shared = AppRouter()
 func handle(url: URL) {
 guard url.scheme == "findit" else { return}
 switch url.host {
-case "add": pending =.add
-case "batch": pending =.batch
-case "scan": pending =.scan
-case "search": pending =.search
-case "voice": pending =.voice
+case "add": pending = .add
+case "batch": pending = .batch
+case "scan": pending = .scan
+case "search": pending = .search
+case "voice": pending = .voice
 case "box":
 let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
-let loc = comps?.queryItems?.first(where: { $0.name == "location"})?.value?? ""
-if!loc.isEmpty { pending =.box(loc)}
+let loc = comps?.queryItems?.first(where: { $0.name == "location"})?.value ?? ""
+if !loc.isEmpty { pending = .box(loc)}
 default: break
 }
 }
 
-static func boxURL(location: String) -> String {
+nonisolated static func boxURL(location: String) -> String {
 var comps = URLComponents()
 comps.scheme = "findit"
 comps.host = "box"
 comps.queryItems = [URLQueryItem(name: "location", value: location)]
-return comps.string?? "findit://box"
+return comps.string ?? "findit://box"
 }
 
-static func parseBoxPayload(_ payload: String) -> String? {
+nonisolated static func parseBoxPayload(_ payload: String) -> String? {
 let text = payload.trimmingCharacters(in:.whitespacesAndNewlines)
 if let url = URL(string: text), url.scheme == "findit", url.host == "box" {
 let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
 return comps?.queryItems?.first(where: { $0.name == "location"})?.value
 }
 // 不是记物二维码就把内容本身当位置名
-return text.isEmpty? nil: text
+return text.isEmpty ? nil : text
 }
 }
 
@@ -66,7 +66,7 @@ cancel(for: item)
 var jobs: [(id: String, date: Date, title: String, body: String)] = []
 if let expiry = item.expiryDate {
 jobs.append(("expiry-\(item.id.uuidString)", expiry,
-"物品快过期", "「\(item.name)」\(dateText(expiry))过期，放在\(item.location.isEmpty? "未记位置": item.location)。"))
+"物品快过期", "「\(item.name)」\(dateText(expiry))过期，放在\(item.location.isEmpty ? "未记位置" : item.location)。"))
 if let early = Calendar.current.date(byAdding:.day, value: -7, to: expiry) {
 jobs.append(("expiry7-\(item.id.uuidString)", early,
 "物品一周后过期", "「\(item.name)」还有一周过期，记得用掉或处理。"))
@@ -80,14 +80,14 @@ jobs.append(("warranty30-\(item.id.uuidString)", early,
 "保修一个月后到期", "「\(item.name)」保修还有一个月到期，有问题趁早送修。"))
 }
 }
-guard!jobs.isEmpty else { return}
+guard !jobs.isEmpty else { return}
 requestAuthorizationIfNeeded()
 let center = UNUserNotificationCenter.current()
 for job in jobs where job.date > Date() {
 let content = UNMutableNotificationContent()
 content.title = job.title
 content.body = job.body
-content.sound =.default
+content.sound = .default
 var comps = Calendar.current.dateComponents([.year,.month,.day], from: job.date)
 comps.hour = 9
 comps.minute = 0
@@ -136,29 +136,29 @@ for (index, ref) in item.media.enumerated() {
 let ext = (ref.filename as NSString).pathExtension
 let name = "\(safeName(item.name))-\(index + 1).\(ext)"
 let dest = photoDir.appendingPathComponent(name)
-if (try? fm.copyItem(at: store.mediaURL(ref), to: dest))!= nil {
+if (try? fm.copyItem(at: store.mediaURL(ref), to: dest)) != nil {
 photoNames.append(name)
 }
 }
-text += "\(item.location.isEmpty? "未记位置": item.location)"
-if item.status!=.inPlace {
-text += "（\(item.status.rawValue)\(item.lentTo.isEmpty? "": "：" + item.lentTo)）"
+text += "\(item.location.isEmpty ? "未记位置" : item.location)"
+if item.status != .inPlace {
+text += "（\(item.status.rawValue)\(item.lentTo.isEmpty ? "" : "：" + item.lentTo)）"
 }
 text += "\n"
-if!item.note.isEmpty { text += " 备注：\(item.note)\n"}
+if !item.note.isEmpty { text += " 备注：\(item.note)\n"}
 if let expiry = item.expiryDate {
 text += " 过期：\(expiry.formatted(date:.abbreviated, time:.omitted))\n"
 }
 if let warranty = item.warrantyEndDate {
 text += " 保修到期：\(warranty.formatted(date:.abbreviated, time:.omitted))\n"
 }
-if!photoNames.isEmpty { text += " 照片：\(photoNames.joined(separator: "、"))\n"}
+if !photoNames.isEmpty { text += " 照片：\(photoNames.joined(separator: "、"))\n"}
 
 csv += [
 item.name, item.location, item.category, item.status.rawValue, item.lentTo,
-item.expiryDate.map { $0.formatted(.iso8601.year().month().day())}?? "",
-item.purchaseDate.map { $0.formatted(.iso8601.year().month().day())}?? "",
-item.warrantyEndDate.map { $0.formatted(.iso8601.year().month().day())}?? "",
+item.expiryDate.map { $0.formatted(.iso8601.year().month().day())} ?? "",
+item.purchaseDate.map { $0.formatted(.iso8601.year().month().day())} ?? "",
+item.warrantyEndDate.map { $0.formatted(.iso8601.year().month().day())} ?? "",
 item.note, photoNames.joined(separator: ";")
 ].map(csvField).joined(separator: ",") + "\n"
 }
@@ -172,7 +172,7 @@ return dir
 private static func safeName(_ name: String) -> String {
 let bad = CharacterSet(charactersIn: "/\\:*?\"<>|")
 let cleaned = name.components(separatedBy: bad).joined(separator: "-")
-return cleaned.isEmpty? "物品": cleaned
+return cleaned.isEmpty ? "物品" : cleaned
 }
 
 private static func csvField(_ value: String) -> String {

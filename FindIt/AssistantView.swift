@@ -315,7 +315,7 @@ struct AssistantView: View {
             return Message(
                 isUser: false,
                 text: "「\(item.name)」\(whereText)。\(ranked.count > 1 ? "相关的还有下面这些，点卡片看详情。" : "")\n（填了 AI Key 后能像聊天一样追问。）",
-                itemIDs: ranked.map(\.item.id))
+                itemIDs: ranked.map { $0.item.id })
         }
         let recent = store.items.sorted { $0.updatedAt > $1.updatedAt }.prefix(5)
         return Message(

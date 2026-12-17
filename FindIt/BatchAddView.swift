@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import PhotosUI
 
 /// 批量连拍记物：连拍/多选多张，每张生成一条草稿，AI 识别可选，确认后一次保存

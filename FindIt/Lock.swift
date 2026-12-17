@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import LocalAuthentication
 
 /// Face ID 隐私锁：可选开关，全 App 锁或只锁证件/贵重分类
@@ -40,7 +41,7 @@ final class AppLock: ObservableObject {
         }
     }
 
-    func authenticate(reason: String, completion: @escaping (Bool) -> Void) {
+    func authenticate(reason: String, completion: @MainActor @escaping (Bool) -> Void) {
         let context = LAContext()
         var error: NSError?
         // 设备没设密码/Face ID 时不把用户锁在外面，直接放行并在设置里提示
@@ -49,7 +50,7 @@ final class AppLock: ObservableObject {
             return
         }
         context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, _ in
-            DispatchQueue.main.async { completion(ok) }
+            Task { @MainActor in completion(ok) }
         }
     }
 }
