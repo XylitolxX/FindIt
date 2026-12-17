@@ -255,3 +255,64 @@ struct CategoryManageView: View {
         showingProposals = false
     }
 }
+
+
+/// 按类别进入子菜单浏览
+struct CategoryBrowseView: View {
+    @EnvironmentObject var store: Store
+
+    var body: some View {
+        List {
+            ForEach(store.usedCategoriesByFrequency, id: \.self) { category in
+                NavigationLink {
+                    CategoryItemsView(category: category)
+                } label: {
+                    HStack {
+                        Label(category, systemImage: Categories.icon(for: category))
+                        Spacer()
+                        Text("\(store.categoryCount(category)) 件")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if store.categoryCount(Categories.uncategorized) > 0 {
+                NavigationLink {
+                    CategoryItemsView(category: Categories.uncategorized)
+                } label: {
+                    HStack {
+                        Label(Categories.uncategorized, systemImage: "tray")
+                        Spacer()
+                        Text("\(store.categoryCount(Categories.uncategorized)) 件")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("按类别看")
+        .navigationBarTitleDisplayMode(.inline)
+        .overlay {
+            if store.items.isEmpty {
+                ContentUnavailableView("还没记东西", systemImage: "shippingbox")
+            }
+        }
+    }
+}
+
+struct CategoryItemsView: View {
+    @EnvironmentObject var store: Store
+    let category: String
+
+    var body: some View {
+        List(store.items.filter { $0.category == category }) { item in
+            NavigationLink {
+                ItemDetailView(itemID: item.id)
+            } label: {
+                ItemRow(item: item)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(category)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

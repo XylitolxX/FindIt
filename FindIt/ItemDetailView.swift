@@ -337,6 +337,11 @@ struct ItemDetailView: View {
                     .background(Color.secondary.opacity(0.08),
                                 in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
+            ForEach(CategorySchema.fields(for: item.category)) { field in
+                if let value = item.extraFields[field.key], !value.isEmpty {
+                    Label("\(field.label)：\(value)", systemImage: field.icon)
+                }
+            }
             if !item.keywords.isEmpty {
                 Text("关键词：\(item.keywords.joined(separator: "、"))")
                     .font(.footnote)

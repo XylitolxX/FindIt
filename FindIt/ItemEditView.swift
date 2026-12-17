@@ -45,6 +45,7 @@ struct ItemEditView: View {
     @State private var unit = ""
     @State private var duplicateWarning: [Item] = []
     @State private var showingDuplicate = false
+    @State private var extraFields: [String: String] = [:]
     @FocusState private var nameFocused: Bool
 
     private var isNew: Bool { existing == nil }
@@ -157,6 +158,26 @@ struct ItemEditView: View {
                 .onChange(of: cabinet) { _, _ in composeLocation() }
                 .onChange(of: spot) { _, _ in composeLocation() }
 
+                if !CategorySchema.fields(for: category).isEmpty || CategorySchema.hint(for: category) != nil {
+                    Section("\(category)专属") {
+                        ForEach(CategorySchema.fields(for: category)) { field in
+                            HStack {
+                                Label(field.label, systemImage: field.icon)
+                                    .frame(width: 130, alignment: .leading)
+                                TextField(field.placeholder, text: Binding(
+                                    get: { extraFields[field.key] ?? "" },
+                                    set: { extraFields[field.key] = $0 }
+                                ))
+                            }
+                        }
+                        if let hint = CategorySchema.hint(for: category) {
+                            Text(hint)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
                 Section("数量和多个位置") {
                     Stepper("数量：\(quantity) 件", value: $quantity, in: 1...999)
                     TextField("其他存放位置，逗号分隔（可选）", text: $extraLocationsText)
@@ -223,6 +244,13 @@ struct ItemEditView: View {
                     }
                 }
             }
+            .onChange(of: category) { _, newCategory in
+                guard isNew else { return }
+                // 按类别预开相关模块，无关的不出现/不打扰
+                if newCategory == "药品" { hasExpiry = true; isConsumable = true }
+                if newCategory == "证件" { hasExpiry = true }
+                if newCategory == "电子" { hasWarranty = true }
+            }
             .navigationTitle(isNew ? "记一件东西" : "编辑")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -281,6 +309,7 @@ struct ItemEditView: View {
                     isConsumable = existing.isConsumable
                     remainingPercent = Double(existing.remainingPercent)
                     unit = existing.unit
+                    extraFields = existing.extraFields
                 } else {
                     nameFocused = true
                 }
@@ -506,6 +535,7 @@ struct ItemEditView: View {
             item.remainingPercent = Int(remainingPercent)
             item.unit = unit.trimmingCharacters(in: .whitespaces)
             item.isDraft = false
+            item.extraFields = extraFields.filter { !$0.value.trimmingCharacters(in: .whitespaces).isEmpty }
             store.update(item)
             ReminderService.notifyLowStock(item)
         } else {
@@ -525,7 +555,8 @@ struct ItemEditView: View {
                 extraLocations: extras,
                 isConsumable: isConsumable,
                 remainingPercent: Int(remainingPercent),
-                unit: unit.trimmingCharacters(in: .whitespaces)
+                unit: unit.trimmingCharacters(in: .whitespaces),
+                extraFields: extraFields.filter { !$0.value.trimmingCharacters(in: .whitespaces).isEmpty }
             )
             store.add(item)
             ReminderService.notifyLowStock(item)

@@ -57,13 +57,15 @@ struct Item: Codable, Identifiable, Equatable, Hashable {
     var remainingPercent: Int = 100
     var unit: String = ""
     var isDraft: Bool = false
+    /// 类别专属字段（剂量/证件尾号/配件/估值等），键见 CategorySchema
+    var extraFields: [String: String] = [:]
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
 
     var cover: MediaRef? { media.first }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, location, note, category, keywords, media, status, lentTo, expiryDate, purchaseDate, warrantyEndDate, markerX, markerY, quantity, extraLocations, locationHistory, lastViewedAt, viewCount, isConsumable, remainingPercent, unit, isDraft, createdAt, updatedAt
+        case id, name, location, note, category, keywords, media, status, lentTo, expiryDate, purchaseDate, warrantyEndDate, markerX, markerY, quantity, extraLocations, locationHistory, lastViewedAt, viewCount, isConsumable, remainingPercent, unit, isDraft, extraFields, createdAt, updatedAt
     }
 
     init(id: UUID = UUID(), name: String, location: String = "", note: String = "",
@@ -74,7 +76,7 @@ struct Item: Codable, Identifiable, Equatable, Hashable {
          quantity: Int = 1, extraLocations: [String] = [],
          locationHistory: [LocationRecord] = [], lastViewedAt: Date? = nil,
          viewCount: Int = 0, isConsumable: Bool = false, remainingPercent: Int = 100,
-         unit: String = "", isDraft: Bool = false,
+         unit: String = "", isDraft: Bool = false, extraFields: [String: String] = [:],
          createdAt: Date = Date(), updatedAt: Date = Date()) {
         self.id = id; self.name = name; self.location = location; self.note = note
         self.category = category; self.keywords = keywords; self.media = media
@@ -86,6 +88,7 @@ struct Item: Codable, Identifiable, Equatable, Hashable {
         self.locationHistory = locationHistory; self.lastViewedAt = lastViewedAt
         self.viewCount = viewCount; self.isConsumable = isConsumable
         self.remainingPercent = remainingPercent; self.unit = unit; self.isDraft = isDraft
+        self.extraFields = extraFields
         self.createdAt = createdAt; self.updatedAt = updatedAt
     }
 
@@ -115,6 +118,7 @@ struct Item: Codable, Identifiable, Equatable, Hashable {
         remainingPercent = try c.decodeIfPresent(Int.self, forKey: .remainingPercent) ?? 100
         unit = try c.decodeIfPresent(String.self, forKey: .unit) ?? ""
         isDraft = try c.decodeIfPresent(Bool.self, forKey: .isDraft) ?? false
+        extraFields = try c.decodeIfPresent([String: String].self, forKey: .extraFields) ?? [:]
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
     }
@@ -191,5 +195,64 @@ enum LocalClassifier {
             }
         }
         return nil
+    }
+}
+
+
+/// 按类别定制的专属字段与菜单：添加/编辑时只显示当前类别相关字段
+struct CategoryField: Identifiable {
+    let key: String
+    let label: String
+    let icon: String
+    let placeholder: String
+    var id: String { key }
+}
+
+enum CategorySchema {
+    static let fields: [String: [CategoryField]] = [
+        "药品": [
+            .init(key: "dosage", label: "剂量/用法", icon: "pills", placeholder: "比如：一次1片，一天2次"),
+            .init(key: "indication", label: "治什么", icon: "cross.case", placeholder: "比如：退烧、过敏")
+        ],
+        "证件": [
+            .init(key: "idTail", label: "号码尾号", icon: "number", placeholder: "只记尾号4位，安全"),
+            .init(key: "issuer", label: "签发地/机构", icon: "building.columns", placeholder: "比如：上海公安局")
+        ],
+        "电子": [
+            .init(key: "accessories", label: "配件", icon: "cable.connector", placeholder: "比如：充电线在抽屉、耳机盒"),
+            .init(key: "serialTail", label: "序列号尾号", icon: "barcode", placeholder: "保修查询用")
+        ],
+        "贵重": [
+            .init(key: "valuation", label: "估值", icon: "banknote", placeholder: "比如：约2万"),
+            .init(key: "insurance", label: "保险", icon: "shield.lefthalf.filled", placeholder: "比如：已投保，保单在文件柜")
+        ],
+        "衣物": [
+            .init(key: "season", label: "季节", icon: "sun.max", placeholder: "春/夏/秋/冬"),
+            .init(key: "size", label: "尺码", icon: "ruler", placeholder: "比如：L、42码")
+        ],
+        "工具": [
+            .init(key: "spec", label: "规格", icon: "wrench.and.screwdriver", placeholder: "比如：十字3mm、12V")
+        ],
+        "文件": [
+            .init(key: "relatedItem", label: "关联物品", icon: "link", placeholder: "比如：冰箱的发票保修卡"),
+            .init(key: "docType", label: "文件类型", icon: "doc.text", placeholder: "合同/发票/保修卡/说明书")
+        ]
+    ]
+
+    /// 类别提示：该类别默认打开哪些通用模块
+    static func hint(for category: String) -> String? {
+        switch category {
+        case "药品": return "药品建议填过期日期和剩余量，快过期会提醒。"
+        case "证件": return "证件建议填有效期（过期日期），并在设置开 Face ID 锁只锁证件和贵重。"
+        case "电子": return "电子产品建议记保修到期和配件位置，借出记得标记。"
+        case "贵重": return "贵重物品建议记估值和保险，Face ID 锁保护。"
+        case "工具": return "工具借出去记得标记借出状态。"
+        case "文件": return "票据文件建议关联到对应物品，保修到期会提醒。"
+        default: return nil
+        }
+    }
+
+    static func fields(for category: String) -> [CategoryField] {
+        fields[category] ?? []
     }
 }

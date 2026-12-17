@@ -97,6 +97,11 @@ struct ItemListView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
+                        NavigationLink {
+                            CategoryBrowseView()
+                        } label: {
+                            Label("按类别看", systemImage: "square.grid.2x2")
+                        }
                         Picker("排序", selection: $sort) {
                             ForEach(ItemSort.allCases) { option in
                                 Text(option.rawValue).tag(option)
