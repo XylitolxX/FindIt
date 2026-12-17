@@ -7,13 +7,32 @@ enum SpeechLanguage: String, CaseIterable, Identifiable {
     case mandarin = "zh-CN"
     case cantonese = "yue-Hant-HK"
     case taiwan = "zh-TW"
+    case english = "en-US"
+    case japanese = "ja-JP"
+    case korean = "ko-KR"
+    case french = "fr-FR"
+    case german = "de-DE"
+    case spanish = "es-ES"
+    case italian = "it-IT"
+    case portuguese = "pt-BR"
+    case russian = "ru-RU"
 
     var id: String { rawValue }
+    /// 各语言本名显示
     var label: String {
         switch self {
         case .mandarin: return "普通话"
         case .cantonese: return "粤语"
         case .taiwan: return "台湾国语"
+        case .english: return "English"
+        case .japanese: return "日本語"
+        case .korean: return "한국어"
+        case .french: return "Français"
+        case .german: return "Deutsch"
+        case .spanish: return "Español"
+        case .italian: return "Italiano"
+        case .portuguese: return "Português"
+        case .russian: return "Русский"
         }
     }
     var locale: Locale { Locale(identifier: rawValue) }

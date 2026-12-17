@@ -138,7 +138,7 @@ enum AIService {
         这是一张记录物品放置位置的照片。请识别照片里最主要的那件物品，以及它放置的位置环境。\
         只返回一个 JSON 对象，不要其他文字，格式：\
         {"name":"物品名","location":"放置位置，如卧室衣柜第二层抽屉","category":"分类","keywords":["关键词1","关键词2"]}\
-        分类只能从这些里选一个：\(categoryHint)。看不清的字段留空字符串，关键词给 3-6 个方便以后搜索的词。
+        分类只能从这些里选一个：\(categoryHint)。看不清的字段留空字符串，关键词给 3-6 个方便以后搜索的词，并尽量包含中英文说法，方便跨语言搜索。
         """
         let content: [[String: Any]] = [
             ["type": "text", "text": prompt],
@@ -153,7 +153,7 @@ enum AIService {
         let prompt = """
         用户用口语（可能是方言口语词，如粤语/台湾说法）记录了一件物品的放置位置，请按意思理解：「\(text)」。请拆解，只返回一个 JSON 对象，不要其他文字，格式：\
         {"name":"物品名","location":"放置位置","category":"分类","keywords":["关键词1","关键词2"]}\
-        分类只能从这些里选一个：\(categoryHint)。没提到的字段留空字符串。
+        分类只能从这些里选一个：\(categoryHint)。没提到的字段留空字符串。用户可能用英语、日语等其他语言说话，请理解后用中文填写物品名和位置，关键词包含原文语言和中文说法。
         """
         let reply = try await chat(messages: [["role": "user", "content": prompt]])
         return try recognition(from: reply)
@@ -175,7 +175,7 @@ enum AIService {
         let listText = String(data: listData, encoding: .utf8) ?? "[]"
         let prompt = """
         下面是用户记录的物品清单（JSON 数组）。用户想找：「\(query)」（可能是语音转写的口语或方言说法，请按意思理解，不要只做字面匹配）。\
-        请按语义相关度从高到低，返回相关物品的 id，只返回一个 JSON 数组，如 ["id1","id2"]，不要其他文字。\
+        用户可能用英语、日语等其他语言提问，物品名可能是中文或反之，请跨语言按意思匹配。请按语义相关度从高到低，返回相关物品的 id，只返回一个 JSON 数组，如 ["id1","id2"]，不要其他文字。\
         没有相关的就返回 []。清单：\(listText)
         """
         let reply = try await chat(messages: [["role": "user", "content": prompt]])
