@@ -7,6 +7,12 @@ struct ItemListView: View {
     @State private var sort: ItemSort = .recent
     @State private var categoryFilter: String?
     @State private var showingAdd = false
+    @State private var showingBatch = false
+    @State private var showingScan = false
+    @State private var showingQuickCapture = false
+    @State private var roomFilter: String?
+    @State private var boxLocation: String?
+    @EnvironmentObject var router: AppRouter
     @State private var semanticIDs: [UUID]?
     @State private var semanticQuery = ""
     @State private var semanticBusy = false
@@ -20,6 +26,9 @@ struct ItemListView: View {
             return semanticIDs.compactMap { byID[$0] }
         }
         var list = store.items
+        if let roomFilter {
+            list = list.filter { $0.room == roomFilter }
+        }
         if let categoryFilter {
             list = list.filter { $0.category == categoryFilter }
         }
@@ -27,7 +36,7 @@ struct ItemListView: View {
         if !q.isEmpty {
             list = list.filter {
                 $0.name.localizedCaseInsensitiveContains(q)
-                    || $0.location.localizedCaseInsensitiveContains(q)
+                    || $0.allLocations.contains { $0.localizedCaseInsensitiveContains(q) }
                     || $0.category.localizedCaseInsensitiveContains(q)
                     || $0.note.localizedCaseInsensitiveContains(q)
                     || $0.keywords.contains { $0.localizedCaseInsensitiveContains(q) }
@@ -40,14 +49,20 @@ struct ItemListView: View {
             list.sort { $0.createdAt > $1.createdAt }
         case .name:
             list.sort { $0.name.localizedCompare($1.name) == .orderedAscending }
+        case .frequent:
+            list.sort {
+                let a = $0.lastViewedAt ?? .distantPast
+                let b = $1.lastViewedAt ?? .distantPast
+                if a != b { return a > b }
+                return $0.viewCount > $1.viewCount
+            }
         }
         return list
     }
 
+    /// 常用分类靠前，空分类自动隐藏
     private var usedCategories: [String] {
-        Categories.presets.filter { preset in
-            store.items.contains { $0.category == preset }
-        }
+        store.usedCategoriesByFrequency
     }
 
     var body: some View {
@@ -92,8 +107,27 @@ struct ItemListView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showingAdd = true
+                    Menu {
+                        Button {
+                            showingQuickCapture = true
+                        } label: {
+                            Label("极速拍照记", systemImage: "camera.fill")
+                        }
+                        Button {
+                            showingAdd = true
+                        } label: {
+                            Label("记一件东西", systemImage: "plus")
+                        }
+                        Button {
+                            showingBatch = true
+                        } label: {
+                            Label("批量连拍记物", systemImage: "square.stack.3d.up")
+                        }
+                        Button {
+                            showingScan = true
+                        } label: {
+                            Label("扫码看盒子", systemImage: "qrcode.viewfinder")
+                        }
                     } label: {
                         Image(systemName: "plus.circle.fill")
                             .font(.title3)
@@ -111,8 +145,10 @@ struct ItemListView: View {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(speech.isRecording ? .red : Color.accentColor)
                         }
-                        .buttonStyle(.bordered)
-                        .clipShape(Capsule())
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .glassCapsule()
                         if !query.trimmingCharacters(in: .whitespaces).isEmpty {
                             Button {
                                 Task { await runSemanticSearch() }
@@ -140,12 +176,60 @@ struct ItemListView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                if !usedCategories.isEmpty {
+                if !usedCategories.isEmpty || !store.rooms.isEmpty {
                     categoryBar
                 }
             }
             .sheet(isPresented: $showingAdd) {
                 ItemEditView()
+            }
+            .sheet(isPresented: $showingBatch) {
+                BatchAddView()
+            }
+            .sheet(isPresented: $showingScan) {
+                QRScannerView()
+            }
+            .sheet(isPresented: $showingQuickCapture) {
+                CameraPicker(mode: .cameraPhoto) { image in
+                    quickCapture(image)
+                } onVideo: { _ in }
+                .ignoresSafeArea()
+            }
+            .sheet(item: Binding(
+                get: { boxLocation.map { BoxRoute(location: $0) } },
+                set: { boxLocation = $0?.location }
+            )) { route in
+                NavigationStack {
+                    BoxItemsView(location: route.location)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("关闭") { boxLocation = nil }
+                            }
+                        }
+                }
+            }
+            .onChange(of: router.pending) { _, action in
+                guard let action else { return }
+                router.pending = nil
+                switch action {
+                case .add: showingAdd = true
+                case .batch: showingBatch = true
+                case .scan: showingScan = true
+                case .search: break
+                case .box(let location): boxLocation = location
+                }
+            }
+            .onAppear {
+                if let action = router.pending {
+                    router.pending = nil
+                    switch action {
+                    case .add: showingAdd = true
+                    case .batch: showingBatch = true
+                    case .scan: showingScan = true
+                    case .search: break
+                    case .box(let location): boxLocation = location
+                    }
+                }
             }
             .animation(Design.fade, value: filtered.map(\.id))
         }
@@ -153,6 +237,29 @@ struct ItemListView: View {
 
     private var list: some View {
         List {
+            if !store.drafts.isEmpty && query.isEmpty {
+                Section {
+                    ForEach(store.drafts) { draft in
+                        NavigationLink {
+                            ItemEditView(existing: draft)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "tray.and.arrow.down.fill")
+                                    .foregroundStyle(.orange)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(draft.name)
+                                        .font(.subheadline.weight(.semibold))
+                                    Text("极速拍草稿，点开确认名字和位置")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    Text("待确认草稿（\(store.drafts.count)）")
+                }
+            }
             ForEach(Array(filtered.enumerated()), id: \.element.id) { index, item in
                 NavigationLink {
                     ItemDetailView(itemID: item.id)
@@ -166,6 +273,31 @@ struct ItemListView: View {
             }
         }
         .listStyle(.insetGrouped)
+    }
+
+    /// 极速拍照记：拍完直接存草稿，AI 后台补名/位置，事后在草稿区确认
+    private func quickCapture(_ image: UIImage) {
+        var media: [MediaRef] = []
+        if let ref = store.savePhoto(image) { media = [ref] }
+        let stamp = Date().formatted(date: .abbreviated, time: .shortened)
+        let draft = Item(name: "待确认 \(stamp)", media: media, isDraft: true)
+        store.add(draft)
+        guard AIConfig.isConfigured else { return }
+        Task {
+            if let result = try? await AIService.recognize(image: image) {
+                await MainActor.run {
+                    guard var current = store.items.first(where: { $0.id == draft.id }) else { return }
+                    if !result.name.isEmpty { current.name = result.name }
+                    if !result.location.isEmpty { current.location = result.location }
+                    if !result.category.isEmpty {
+                        current.category = result.category
+                        store.addCategory(result.category)
+                    }
+                    current.keywords = result.keywords
+                    store.update(current)
+                }
+            }
+        }
     }
 
     private func toggleVoiceSearch() async {
@@ -216,6 +348,14 @@ struct ItemListView: View {
                 ForEach(usedCategories, id: \.self) { category in
                     Chip(title: category, selected: categoryFilter == category) {
                         categoryFilter = categoryFilter == category ? nil : category
+                    }
+                }
+                if !store.rooms.isEmpty {
+                    Divider().frame(height: 20)
+                    ForEach(store.rooms, id: \.self) { room in
+                        Chip(title: room, selected: roomFilter == room) {
+                            roomFilter = roomFilter == room ? nil : room
+                        }
                     }
                 }
             }
@@ -270,9 +410,24 @@ struct ItemRow: View {
             }
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(item.name)
-                    .font(.headline)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(item.name)
+                        .font(.headline)
+                        .lineLimit(1)
+                    if item.quantity > 1 {
+                        Text("×\(item.quantity)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    if item.isDraft {
+                        Text("草稿")
+                            .font(.caption2.weight(.bold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.orange.opacity(0.18), in: Capsule())
+                            .foregroundStyle(.orange)
+                    }
+                }
                 if !item.location.isEmpty {
                     Label(item.location, systemImage: "mappin.and.ellipse")
                         .font(.subheadline)
@@ -287,6 +442,27 @@ struct ItemRow: View {
 
             Spacer()
 
+            VStack(alignment: .trailing, spacing: 4) {
+                if item.status != .inPlace {
+                    Label(item.status.rawValue, systemImage: item.status.icon)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.orange)
+                }
+                if item.isLowStock {
+                    Label("补货", systemImage: "cart.badge.plus")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.red)
+                } else if item.isExpired {
+                    Label("已过期", systemImage: "calendar.badge.exclamationmark")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.red)
+                } else if item.expiresSoon {
+                    Label("快过期", systemImage: "calendar.badge.clock")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.orange)
+                }
+            }
+
             if item.media.count > 1 {
                 Text("\(item.media.count)")
                     .font(.caption.weight(.semibold))
@@ -297,5 +473,12 @@ struct ItemRow: View {
             }
         }
         .padding(.vertical, 4)
+        .opacity(item.status == .inPlace ? 1 : 0.55)
     }
+}
+
+
+struct BoxRoute: Identifiable {
+    let location: String
+    var id: String { location }
 }

@@ -169,7 +169,8 @@ enum AIService {
         result.name = (dict["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         result.location = (dict["location"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let cat = (dict["category"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        result.category = Categories.presets.contains(cat) ? cat : ""
+        // 允许 AI 建议新分类（简短名词），保存时自动加入分类列表；太长/太怪的丢弃防分类爆炸
+        result.category = (cat.count >= 1 && cat.count <= 6) ? cat : ""
         if let words = dict["keywords"] as? [Any] {
             result.keywords = words.compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty }
@@ -180,7 +181,18 @@ enum AIService {
         return result
     }
 
-    private static let categoryHint = Categories.presets.joined(separator: "/")
+    /// 已知分类 = 默认类 + 用户自定义类（读沙盒 categories.json）
+    static var knownCategories: [String] {
+        var cats = Categories.presets
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        if let data = try? Data(contentsOf: docs.appendingPathComponent("categories.json")),
+           let custom = try? JSONDecoder().decode([String].self, from: data) {
+            for cat in custom where !cats.contains(cat) { cats.append(cat) }
+        }
+        return cats
+    }
+
+    private static var categoryHint: String { knownCategories.joined(separator: "/") }
 
     /// 拍照识别：照片发到用户填写的视觉接口
     static func recognize(image: UIImage) async throws -> AIRecognition {
@@ -194,7 +206,7 @@ enum AIService {
         这是一张记录物品放置位置的照片。请识别照片里最主要的那件物品，以及它放置的位置环境。\
         只返回一个 JSON 对象，不要其他文字，格式：\
         {"name":"物品名","location":"放置位置，如卧室衣柜第二层抽屉","category":"分类","keywords":["关键词1","关键词2"]}\
-        分类只能从这些里选一个：\(categoryHint)。看不清的字段留空字符串，关键词给 3-6 个方便以后搜索的词，并尽量包含中英文说法，方便跨语言搜索。
+        分类优先从这些已有分类里选一个：\(categoryHint)；实在都不合适才建议一个简短新分类（2-4 个字，不要和已有分类近义重复）。看不清的字段留空字符串，关键词给 3-6 个方便以后搜索的词，并尽量包含中英文说法，方便跨语言搜索。
         """
         let content: [[String: Any]] = [
             ["type": "text", "text": prompt],
@@ -209,7 +221,7 @@ enum AIService {
         let prompt = """
         用户用口语（可能是方言口语词，如粤语/台湾说法）记录了一件物品的放置位置，请按意思理解：「\(text)」。请拆解，只返回一个 JSON 对象，不要其他文字，格式：\
         {"name":"物品名","location":"放置位置","category":"分类","keywords":["关键词1","关键词2"]}\
-        分类只能从这些里选一个：\(categoryHint)。没提到的字段留空字符串。用户可能用英语、日语等其他语言说话，请理解后用中文填写物品名和位置，关键词包含原文语言和中文说法。
+        分类优先从这些已有分类里选一个：\(categoryHint)；实在都不合适才建议一个简短新分类（2-4 个字，不要和已有分类近义重复）。没提到的字段留空字符串。用户可能用英语、日语等其他语言说话，请理解后用中文填写物品名和位置，关键词包含原文语言和中文说法。
         """
         let reply = try await chat(messages: [["role": "user", "content": prompt]])
         return try recognition(from: reply)
@@ -246,5 +258,93 @@ enum AIService {
         return array.compactMap { $0 as? String }
             .compactMap { UUID(uuidString: $0) }
             .filter { valid.contains($0) && seen.insert($0).inserted }
+    }
+}
+
+struct ReceiptInfo {
+    var name: String = ""
+    var purchaseDate: Date?
+    var warrantyEndDate: Date?
+}
+
+extension AIService {
+    /// 票据保修识别：拍发票/保修卡，提取购买日期与保修到期
+    static func recognizeReceipt(image: UIImage) async throws -> ReceiptInfo {
+        guard AIConfig.visionSupported else { throw AIError.visionUnsupported }
+        let resized = image.resized(maxDimension: 1400)
+        guard let jpeg = resized.jpegData(compressionQuality: 0.75) else {
+            throw AIError.parseFailed
+        }
+        let dataURL = "data:image/jpeg;base64," + jpeg.base64EncodedString()
+        let prompt = """
+        这是一张发票、收据或保修卡照片。请提取信息，只返回一个 JSON 对象，不要其他文字，格式：\
+        {"name":"商品名","purchaseDate":"yyyy-MM-dd","warrantyMonths":保修月数数字,"warrantyEndDate":"yyyy-MM-dd"}\
+        看不到的字段留空字符串，warrantyMonths 看不到填 0。如果票据写了保修到期日填 warrantyEndDate；只写了保修时长（如一年/24个月）填 warrantyMonths。
+        """
+        let content: [[String: Any]] = [
+            ["type": "text", "text": prompt],
+            ["type": "image_url", "image_url": ["url": dataURL]]
+        ]
+        let reply = try await chat(messages: [["role": "user", "content": content]])
+        guard let dict = extractJSONObject(reply) else { throw AIError.parseFailed }
+        var info = ReceiptInfo()
+        info.name = (dict["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        if let text = dict["purchaseDate"] as? String {
+            info.purchaseDate = formatter.date(from: text.trimmingCharacters(in: .whitespaces))
+        }
+        if let text = dict["warrantyEndDate"] as? String {
+            info.warrantyEndDate = formatter.date(from: text.trimmingCharacters(in: .whitespaces))
+        }
+        if info.warrantyEndDate == nil, let purchase = info.purchaseDate {
+            let months: Int
+            if let number = dict["warrantyMonths"] as? NSNumber {
+                months = number.intValue
+            } else if let text = dict["warrantyMonths"] as? String {
+                months = Int(text) ?? 0
+            } else {
+                months = 0
+            }
+            if months > 0 {
+                info.warrantyEndDate = Calendar.current.date(byAdding: .month, value: months, to: purchase)
+            }
+        }
+        return info
+    }
+}
+
+
+extension AIService {
+    /// 智能整理：批量把未分类/杂项物品重新归类，返回 (物品ID, 建议分类)，用户确认后才执行
+    static func classifyItems(_ items: [Item]) async throws -> [(UUID, String)] {
+        guard !items.isEmpty else { return [] }
+        let list: [[String: String]] = items.prefix(100).map { item in
+            ["id": item.id.uuidString, "name": item.name, "location": item.location,
+             "note": item.note, "keywords": item.keywords.joined(separator: " ")]
+        }
+        let listData = try JSONSerialization.data(withJSONObject: list)
+        let listText = String(data: listData, encoding: .utf8) ?? "[]"
+        let prompt = """
+        下面是用户未分类的物品清单（JSON）。请给每件物品归一个分类，优先用已有分类：\(categoryHint)；\
+        实在都不合适才建议简短新分类（2-4 个字），不要和已有分类近义重复，分类总数尽量精简。\
+        只返回 JSON 数组，格式 [{"id":"...","category":"分类"}]，不要其他文字。清单：\(listText)
+        """
+        let reply = try await chat(messages: [["role": "user", "content": prompt]])
+        guard let start = reply.firstIndex(of: "["),
+              let end = reply.lastIndex(of: "]"), start < end,
+              let data = String(reply[start...end]).data(using: .utf8),
+              let array = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            throw AIError.parseFailed
+        }
+        let valid = Set(items.map(\.id))
+        return array.compactMap { entry in
+            guard let idText = entry["id"] as? String,
+                  let id = UUID(uuidString: idText), valid.contains(id),
+                  let cat = (entry["category"] as? String)?.trimmingCharacters(in: .whitespaces),
+                  !cat.isEmpty, cat.count <= 6 else { return nil }
+            return (id, cat)
+        }
     }
 }

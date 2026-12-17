@@ -34,14 +34,67 @@ struct Chip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.subheadline)
+                .font(.subheadline.weight(selected ? .semibold : .regular))
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(selected ? Color.accentColor : Color.secondary.opacity(0.14),
-                            in: Capsule())
                 .foregroundStyle(selected ? .white : .primary)
+                .background(selected ? Color.accentColor : Color.clear, in: Capsule())
+                .modifier(ChipGlass(selected: selected))
         }
         .buttonStyle(.plain)
         .animation(Design.fade, value: selected)
+    }
+}
+
+// MARK: - 原生液态玻璃（iOS 26+ glassEffect，低版本系统 Material 回退）
+
+extension View {
+    /// 真液态玻璃卡片：iOS 26 用系统 glassEffect，iOS 17-25 用 ultraThinMaterial，
+    /// 不自绘假玻璃。深浅色由系统材质自动适配。
+    @ViewBuilder
+    func glassCard(corner: CGFloat = Design.corner, interactive: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            if interactive {
+                self.glassEffect(.regular.interactive(),
+                                 in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+            } else {
+                self.glassEffect(.regular,
+                                 in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+            }
+        } else {
+            self.background(.ultraThinMaterial,
+                            in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: corner, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
+                )
+        }
+    }
+
+    @ViewBuilder
+    func glassCapsule(interactive: Bool = true) -> some View {
+        if #available(iOS 26.0, *) {
+            if interactive {
+                self.glassEffect(.regular.interactive(), in: Capsule())
+            } else {
+                self.glassEffect(.regular, in: Capsule())
+            }
+        } else {
+            self.background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
+        }
+    }
+}
+
+
+/// 未选中 Chip 用液态玻璃，选中用强调色填充
+struct ChipGlass: ViewModifier {
+    let selected: Bool
+    func body(content: Content) -> some View {
+        if selected {
+            content
+        } else {
+            content.glassCapsule()
+        }
     }
 }

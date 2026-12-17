@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject var store: Store
@@ -9,12 +10,23 @@ struct SettingsView: View {
     @AppStorage(AIConfig.providerKey) private var providerID = "openai"
     @AppStorage(AIConfig.visionKey) private var visionSupported = true
     @AppStorage(SpeechLanguage.defaultsKey) private var speechLocale = SpeechLanguage.mandarin.rawValue
+    @AppStorage(LockConfig.enabledKey) private var lockEnabled = false
+    @AppStorage(LockConfig.scopeKey) private var lockScope = LockScope.all.rawValue
+    @State private var newLocation = ""
+    @State private var shareItems: [Any]?
+    @State private var showingImporter = false
+    @State private var alertMessage: String?
 
     var body: some View {
         NavigationStack {
             List {
                 Section("我的记物") {
                     LabeledContent("已记物品", value: "\(store.items.count) 件")
+                    NavigationLink {
+                        CategoryManageView()
+                    } label: {
+                        Label("智能分类管理", systemImage: "square.grid.2x2")
+                    }
                     LabeledContent("照片和视频", value: "\(store.totalMediaCount) 个")
                     LabeledContent("占用空间", value: formattedBytes)
                 }
@@ -114,6 +126,87 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    ForEach(store.commonLocations, id: \.self) { location in
+                        HStack {
+                            Label(location, systemImage: "mappin.and.ellipse")
+                            Spacer()
+                            NavigationLink {
+                                QRLabelView(location: location)
+                            } label: {
+                                Image(systemName: "qrcode")
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Color.accentColor)
+                            if store.manualLocations.contains(location) {
+                                Button(role: .destructive) {
+                                    store.removeManualLocation(location)
+                                } label: {
+                                    Image(systemName: "minus.circle.fill")
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    HStack {
+                        TextField("添加常用位置，比如：储物间>货架", text: $newLocation)
+                        Button("添加") {
+                            store.addManualLocation(newLocation)
+                            newLocation = ""
+                        }
+                        .disabled(newLocation.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                } header: {
+                    Text("常用位置和二维码标签")
+                } footer: {
+                    Text("记物时位置会从这里一键选；历史用过的位置会自动沉淀进来。点二维码图标生成标签，贴在盒子抽屉上扫码查看。")
+                }
+
+                Section {
+                    Toggle("Face ID 隐私锁", isOn: $lockEnabled)
+                    if lockEnabled {
+                        Picker("锁定范围", selection: $lockScope) {
+                            ForEach(LockScope.allCases) { scope in
+                                Text(scope.rawValue).tag(scope.rawValue)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("隐私")
+                } footer: {
+                    Text("打开后进 App 或查看证件/贵重物品要 Face ID（设备没设密码时自动放行）。")
+                }
+
+                Section {
+                    Button {
+                        if let dir = ExportService.makeExport(store: store) {
+                            shareItems = [dir]
+                        } else {
+                            alertMessage = "导出失败，稍后再试。"
+                        }
+                    } label: {
+                        Label("搬家模式：导出全部清单+照片", systemImage: "shippingbox.and.arrow.backward")
+                    }
+                    Button {
+                        if let dir = BackupService.makeBackup(store: store) {
+                            shareItems = [dir]
+                        } else {
+                            alertMessage = "备份导出失败，稍后再试。"
+                        }
+                    } label: {
+                        Label("备份导出（JSON+媒体）", systemImage: "externaldrive.badge.timemachine")
+                    }
+                    Button {
+                        showingImporter = true
+                    } label: {
+                        Label("从备份导入恢复", systemImage: "square.and.arrow.down.on.square")
+                    }
+                } header: {
+                    Text("导出和备份")
+                } footer: {
+                    Text("搬家清单含清单.txt、清单.csv 和照片文件夹；备份是 backup.json 加媒体，重装 App 后选备份文件夹导入即可恢复。建议存到「文件」或发到电脑留底。")
+                }
+
+                Section {
                     Text("记录和照片视频默认只存在这台手机里。删掉 App 数据会一起没，后续版本会加备份导出。")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -122,11 +215,39 @@ struct SettingsView: View {
                 }
 
                 Section("关于") {
-                    LabeledContent("记物 FindIt", value: "1.1 AI 版")
+                    LabeledContent("记物 FindIt", value: "1.2 全功能版")
                 }
             }
             .navigationTitle("设置")
             .onAppear { markCustomIfEdited() }
+            .sheet(isPresented: Binding(
+                get: { shareItems != nil },
+                set: { if !$0 { shareItems = nil } }
+            )) {
+                if let shareItems {
+                    ShareSheet(items: shareItems)
+                }
+            }
+            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.folder]) { result in
+                switch result {
+                case .success(let url):
+                    if let count = BackupService.importBackup(from: url, store: store) {
+                        alertMessage = "导入完成，共 \(count) 件。"
+                    } else {
+                        alertMessage = "没找到 backup.json，请选记物导出的备份文件夹。"
+                    }
+                case .failure:
+                    alertMessage = "导入取消或失败。"
+                }
+            }
+            .alert("提示", isPresented: Binding(
+                get: { alertMessage != nil },
+                set: { if !$0 { alertMessage = nil } }
+            )) {
+                Button("好", role: .cancel) { alertMessage = nil }
+            } message: {
+                Text(alertMessage ?? "")
+            }
         }
     }
 
