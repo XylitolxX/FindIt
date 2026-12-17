@@ -23,6 +23,7 @@ struct OrganizeView: View {
             }
             .pageGlow()
             .navigationTitle("收纳")
+            .navigationBarTitleDisplayMode(.large)
             .sheet(isPresented: $showingScan) { QRScannerView() }
             .sheet(isPresented: $showingBatch) { BatchAddView() }
             .sheet(isPresented: Binding(

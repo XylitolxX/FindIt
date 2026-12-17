@@ -5,6 +5,7 @@ struct ContentView: View {
     @Environment(\.scenePhase) var scenePhase
 
     @AppStorage(AssistantBallConfig.enabledKey) private var ballEnabled = true
+    @AppStorage(AppearanceMode.defaultsKey) private var appearance = AppearanceMode.system.rawValue
     @AppStorage(AssistantBallConfig.shakeKey) private var shakeEnabled = false
     @AppStorage(AssistantBallConfig.wakeWordKey) private var wakeWordEnabled = false
 
@@ -67,6 +68,7 @@ struct ContentView: View {
                     .transition(.opacity)
             }
         }
+        .preferredColorScheme(AppearanceMode(rawValue: appearance)?.colorScheme)
         .animation(Design.fade, value: lock.isLocked)
         .sheet(isPresented: $showingAssistant) {
             NavigationStack {

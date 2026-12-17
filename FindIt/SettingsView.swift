@@ -13,6 +13,7 @@ struct SettingsView: View {
     @AppStorage(LockConfig.enabledKey) private var lockEnabled = false
     @AppStorage(LockConfig.scopeKey) private var lockScope = LockScope.all.rawValue
     @AppStorage(AssistantBallConfig.enabledKey) private var ballEnabled = true
+    @AppStorage(AppearanceMode.defaultsKey) private var appearance = AppearanceMode.system.rawValue
     @AppStorage(AssistantBallConfig.shakeKey) private var shakeEnabled = false
     @AppStorage(AssistantBallConfig.wakeWordKey) private var wakeWordEnabled = false
     @State private var newLocation = ""
@@ -23,6 +24,14 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section("外观") {
+                    Picker("外观", selection: $appearance) {
+                        ForEach(AppearanceMode.allCases) { mode in
+                            Text(mode.rawValue).tag(mode.rawValue)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
                 Section("我的记物") {
                     LabeledContent("已记物品", value: "\(store.items.count) 件")
                     LabeledContent("照片和视频", value: "\(store.totalMediaCount) 个")
@@ -186,6 +195,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("我的")
+            .navigationBarTitleDisplayMode(.large)
             .onAppear { markCustomIfEdited() }
             .sheet(isPresented: Binding(
                 get: { shareItems != nil },

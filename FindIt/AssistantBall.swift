@@ -43,7 +43,7 @@ struct AssistantBall: View {
                 .foregroundStyle(Color.accentColor)
         }
         .frame(width: size, height: size)
-        .glassCard(corner: size / 2, interactive: true)
+        .glassCapsule(interactive: true)
         .opacity(0.92)
         .shadow(color: .black.opacity(0.14), radius: 12, y: 4)
         .accessibilityLabel("AI 助手，点按打开，长按说话，可拖动")

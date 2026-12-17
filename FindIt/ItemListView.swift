@@ -82,6 +82,7 @@ struct ItemListView: View {
                 }
             }
             .navigationTitle("记物")
+            .navigationBarTitleDisplayMode(.large)
             .searchable(text: $query, prompt: "搜物品、位置，或说一句想找什么")
             .onChange(of: speech.transcript) { _, text in
                 if speech.isRecording && !text.isEmpty { query = text }
