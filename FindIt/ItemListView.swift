@@ -11,6 +11,7 @@ struct ItemListView: View {
     @State private var semanticQuery = ""
     @State private var semanticBusy = false
     @State private var alertMessage: String?
+    @StateObject private var speech = SpeechRecognizer()
 
     private var filtered: [Item] {
         if let semanticIDs, semanticQuery == query.trimmingCharacters(in: .whitespaces),
@@ -62,6 +63,9 @@ struct ItemListView: View {
             }
             .navigationTitle("记物")
             .searchable(text: $query, prompt: "搜物品、位置，或说一句想找什么")
+            .onChange(of: speech.transcript) { _, text in
+                if speech.isRecording && !text.isEmpty { query = text }
+            }
             .onChange(of: query) { _, _ in
                 if semanticQuery != query.trimmingCharacters(in: .whitespaces) {
                     semanticIDs = nil
@@ -97,18 +101,30 @@ struct ItemListView: View {
                 }
             }
             .safeAreaInset(edge: .top) {
-                if !query.trimmingCharacters(in: .whitespaces).isEmpty && !store.items.isEmpty {
+                if !store.items.isEmpty {
                     HStack(spacing: 10) {
                         Button {
-                            Task { await runSemanticSearch() }
+                            Task { await toggleVoiceSearch() }
                         } label: {
-                            Label(semanticBusy ? "AI 搜索中…" : "AI 语义搜索",
-                                  systemImage: "sparkles")
+                            Label(speech.isRecording ? "停止" : "语音搜索",
+                                  systemImage: speech.isRecording ? "stop.circle.fill" : "mic.fill")
                                 .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(speech.isRecording ? .red : Color.accentColor)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.bordered)
                         .clipShape(Capsule())
-                        .disabled(semanticBusy)
+                        if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                            Button {
+                                Task { await runSemanticSearch() }
+                            } label: {
+                                Label(semanticBusy ? "AI 搜索中…" : "AI 语义搜索",
+                                      systemImage: "sparkles")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .clipShape(Capsule())
+                            .disabled(semanticBusy)
+                        }
                         if semanticIDs != nil {
                             Button("清除") {
                                 semanticIDs = nil
@@ -150,6 +166,25 @@ struct ItemListView: View {
             }
         }
         .listStyle(.insetGrouped)
+    }
+
+    private func toggleVoiceSearch() async {
+        if speech.isRecording {
+            speech.stop()
+            let text = speech.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return }
+            query = text
+            // 有 Key 走语义搜索（理解方言口语），无 Key 已由 query 触发关键词搜索
+            if AIConfig.isConfigured {
+                await runSemanticSearch()
+            }
+        } else {
+            semanticIDs = nil
+            await speech.start()
+            if let message = speech.errorMessage {
+                alertMessage = message
+            }
+        }
     }
 
     private func runSemanticSearch() async {

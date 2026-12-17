@@ -6,6 +6,7 @@ struct SettingsView: View {
     @AppStorage(AIConfig.keyKey) private var apiKey = ""
     @AppStorage(AIConfig.baseURLKey) private var baseURL = AIConfig.defaultBaseURL
     @AppStorage(AIConfig.modelKey) private var model = AIConfig.defaultModel
+    @AppStorage(SpeechLanguage.defaultsKey) private var speechLocale = SpeechLanguage.mandarin.rawValue
 
     var body: some View {
         NavigationStack {
@@ -33,6 +34,33 @@ struct SettingsView: View {
                     Text("联网 AI")
                 } footer: {
                     Text("填你自己的 OpenAI 兼容接口（地址形如 https://api.openai.com/v1，模型需支持看图）。拍照识别时照片会发送到你填写的接口；语音拆解和语义搜索会发送转写文本和物品清单（名字/位置/分类/备注/关键词）。不填 Key 时这些功能不联网，语音只在本机转文字。Key 只存在这台手机里。")
+                }
+
+                Section {
+                    ForEach(SpeechLanguage.allCases) { language in
+                        Button {
+                            if language.isSupported { speechLocale = language.rawValue }
+                        } label: {
+                            HStack {
+                                Text(language.label)
+                                    .foregroundStyle(language.isSupported ? .primary : .secondary)
+                                Spacer()
+                                if !language.isSupported {
+                                    Text("此设备不支持")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                } else if speechLocale == language.rawValue {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                            }
+                        }
+                        .disabled(!language.isSupported)
+                    }
+                } header: {
+                    Text("语音识别语言")
+                } footer: {
+                    Text("语音记物和语音搜索共用。系统语音识别只支持普通话、粤语、台湾国语等语言，吴语/上海话等方言系统不直接支持，说普通话识别最准；带方言口语词时，AI 语义搜索会按意思理解。")
                 }
 
                 Section {

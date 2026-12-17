@@ -151,7 +151,7 @@ enum AIService {
     /// 语音转写文本拆解
     static func parseVoiceText(_ text: String) async throws -> AIRecognition {
         let prompt = """
-        用户口头记录了一件物品的放置位置：「\(text)」。请拆解，只返回一个 JSON 对象，不要其他文字，格式：\
+        用户用口语（可能是方言口语词，如粤语/台湾说法）记录了一件物品的放置位置，请按意思理解：「\(text)」。请拆解，只返回一个 JSON 对象，不要其他文字，格式：\
         {"name":"物品名","location":"放置位置","category":"分类","keywords":["关键词1","关键词2"]}\
         分类只能从这些里选一个：\(categoryHint)。没提到的字段留空字符串。
         """
@@ -174,7 +174,7 @@ enum AIService {
         let listData = try JSONSerialization.data(withJSONObject: list)
         let listText = String(data: listData, encoding: .utf8) ?? "[]"
         let prompt = """
-        下面是用户记录的物品清单（JSON 数组）。用户想找：「\(query)」。\
+        下面是用户记录的物品清单（JSON 数组）。用户想找：「\(query)」（可能是语音转写的口语或方言说法，请按意思理解，不要只做字面匹配）。\
         请按语义相关度从高到低，返回相关物品的 id，只返回一个 JSON 数组，如 ["id1","id2"]，不要其他文字。\
         没有相关的就返回 []。清单：\(listText)
         """

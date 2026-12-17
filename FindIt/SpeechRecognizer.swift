@@ -2,14 +2,47 @@ import AVFoundation
 import Foundation
 import Speech
 
-/// 系统 Speech 本地语音转文字（中文），用于语音记物。
+/// 可选识别语言/方言（系统 Speech 支持的才列，运行时检测可用性）
+enum SpeechLanguage: String, CaseIterable, Identifiable {
+    case mandarin = "zh-CN"
+    case cantonese = "yue-Hant-HK"
+    case taiwan = "zh-TW"
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .mandarin: return "普通话"
+        case .cantonese: return "粤语"
+        case .taiwan: return "台湾国语"
+        }
+    }
+    var locale: Locale { Locale(identifier: rawValue) }
+
+    /// 系统是否支持该语言的语音识别
+    var isSupported: Bool {
+        SFSpeechRecognizer.supportedLocales().contains {
+            $0.identifier.replacingOccurrences(of: "_", with: "-")
+                .caseInsensitiveCompare(rawValue) == .orderedSame
+        } && (SFSpeechRecognizer(locale: locale)?.isAvailable ?? false)
+    }
+
+    static let defaultsKey = "speech_locale"
+    static var current: SpeechLanguage {
+        SpeechLanguage(rawValue: UserDefaults.standard.string(forKey: defaultsKey) ?? "")
+            ?? .mandarin
+    }
+}
+
+/// 系统 Speech 本地语音转文字，用于语音记物和语音搜索。
 @MainActor
 final class SpeechRecognizer: ObservableObject {
     @Published var transcript = ""
     @Published var isRecording = false
     @Published var errorMessage: String?
 
-    private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+    private var recognizer: SFSpeechRecognizer? {
+        SFSpeechRecognizer(locale: SpeechLanguage.current.locale)
+    }
     private let audioEngine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
