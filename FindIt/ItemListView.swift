@@ -1027,7 +1027,17 @@ struct RoomArtImage: View {
         if let cached = cache[name] { return cached }
         let path = Bundle.main.path(forResource: name, ofType: "png")
             ?? Bundle.main.path(forResource: name, ofType: "png", inDirectory: "RoomArt")
-        guard let path, let image = UIImage(contentsOfFile: path) else { return nil }
+        if let path, let image = UIImage(contentsOfFile: path) {
+            cache[name] = image
+            return image
+        }
+        // 素材以 .png.b64 入包（JPEG 字节），运行时解码
+        let b64Path = Bundle.main.path(forResource: name + ".png", ofType: "b64")
+            ?? Bundle.main.path(forResource: name + ".png", ofType: "b64", inDirectory: "RoomArt")
+        guard let b64Path,
+              let text = try? String(contentsOfFile: b64Path, encoding: .utf8),
+              let data = Data(base64Encoded: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let image = UIImage(data: data) else { return nil }
         cache[name] = image
         return image
     }
