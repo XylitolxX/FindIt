@@ -82,7 +82,7 @@ struct AssistantBall: View {
             .shadow(color: Design.brandDeep.opacity(0.38),
                     radius: expanded ? 30 : 14, y: expanded ? 16 : 6)
             .position(x: targetX, y: targetY)
-            .gesture(expanded ? nil : dragGesture(in: bounds))
+            .gesture(dragGesture(in: bounds), including: expanded ? .none : .all)
             .accessibilityLabel("AI 助手，点按展开菜单，长按说话，可拖动")
         }
     }
