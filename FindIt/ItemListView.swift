@@ -1300,7 +1300,7 @@ struct RoomSceneView: View {
 
     /// 全屏场景舞台：电影级画面 + 镜头缓慢推进 + 拖动视差 + 氛围暗角
     private func immersiveStage(height: CGFloat) -> some View {
-        ZStack {
+        AnyView(ZStack {
             // 场景画面：开门后镜头推进，持续缓慢呼吸缩放
             RoomArtImage(name: RoomArt.name(for: group.room))
                 .frame(maxWidth: .infinity)
@@ -1378,7 +1378,7 @@ struct RoomSceneView: View {
                         dragOffset = .zero
                     }
                 }
-        )
+        ))
     }
 
     private func hotspotButton(container: (name: String, items: [Item]),
