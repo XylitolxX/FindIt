@@ -175,118 +175,19 @@ struct SectionHeader: View {
 }
 
 extension View {
-    /// 页面背景：系统分组底 + 顶部品牌光晕（柔和渐变点缀，深浅浓度不同）
+    /// 页面背景：纯白底 / 深色深底
     func pageGlow() -> some View {
         modifier(PageGlow())
     }
 }
 
-/// 页面氛围背景：淡山水柔光（参考图的氛围感，不照搬素材）。
-/// 天空渐变跟随用户主题色，远山剪影三层错落，云雾椭圆轻飘；
-/// 深色模式换夜色版：深蓝夜空 + 月光晕 + 山影更沉。全部矢量绘制，无图片素材。
+/// 页面背景：纯白底（深色模式对应深底），无山影无渐变晕染。
 struct PageGlow: ViewModifier {
-    @ObservedObject private var theme = ThemeSettings.shared
-    @Environment(\.colorScheme) private var scheme
-
     func body(content: Content) -> some View {
         content.background {
-            ScenicBackground()
+            Color(.systemBackground)
                 .ignoresSafeArea()
         }
-    }
-}
-
-struct ScenicBackground: View {
-    @ObservedObject private var theme = ThemeSettings.shared
-    @Environment(\.colorScheme) private var scheme
-    private var dark: Bool { scheme == .dark }
-    private var glow: Double { ThemeSettings.shared.glowIntensity }
-
-    var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                // 天空：上浓下淡，主题色晕染
-                LinearGradient(
-                    colors: dark
-                        ? [Color(red: 0.05, green: 0.09, blue: 0.16),
-                           Design.brand.opacity(0.35),
-                           Color(red: 0.07, green: 0.10, blue: 0.14)]
-                        : [Design.brandBright.opacity(0.38 * glow),
-                           Color(.systemGroupedBackground),
-                           Design.warm.opacity(0.10 * glow)],
-                    startPoint: .top, endPoint: .bottom)
-                // 日 / 月光晕
-                Circle()
-                    .fill((dark ? Color.white : Design.warm)
-                        .opacity((dark ? 0.16 : 0.20) * glow))
-                    .frame(width: 300, height: 300)
-                    .blur(radius: 70)
-                    .position(x: geo.size.width * 0.82, y: geo.size.height * 0.10)
-                // 云雾
-                cloud(width: geo.size.width * 0.75)
-                    .position(x: geo.size.width * 0.30, y: geo.size.height * 0.20)
-                cloud(width: geo.size.width * 0.55)
-                    .position(x: geo.size.width * 0.78, y: geo.size.height * 0.42)
-                // 远山三层：越近越浓，营造纵深
-                MountainShape(seed: 0.18, height: 0.30)
-                    .fill(Design.brandBright.opacity(dark ? 0.16 : 0.14 * glow))
-                    .frame(height: geo.size.height * 0.42)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                MountainShape(seed: 0.55, height: 0.42)
-                    .fill(Design.brand.opacity(dark ? 0.22 : 0.16 * glow))
-                    .frame(height: geo.size.height * 0.36)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                MountainShape(seed: 0.82, height: 0.55)
-                    .fill(Design.brandDeep.opacity(dark ? 0.30 : 0.20 * glow))
-                    .frame(height: geo.size.height * 0.28)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                // 底部收一层系统底色，保证列表文字可读
-                LinearGradient(
-                    colors: [.clear,
-                             Color(.systemGroupedBackground).opacity(dark ? 0.55 : 0.45)],
-                    startPoint: .center, endPoint: .bottom)
-            }
-        }
-    }
-
-    private func cloud(width: CGFloat) -> some View {
-        Ellipse()
-            .fill(Color.white.opacity(dark ? 0.05 : 0.35 * glow))
-            .frame(width: width, height: width * 0.22)
-            .blur(radius: 28)
-    }
-}
-
-/// 山峦剪影：几段贝塞尔峰峦拼成的连续山脊，seed 决定峰位错落
-struct MountainShape: Shape {
-    var seed: Double
-    var height: Double
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let w = rect.width
-        let h = rect.height
-        let base = rect.maxY
-        func peak(_ x: Double, _ lift: Double) -> CGPoint {
-            CGPoint(x: w * x, y: base - h * height * lift)
-        }
-        path.move(to: CGPoint(x: 0, y: base))
-        path.addLine(to: peak(0, 0.35))
-        path.addCurve(to: peak(0.28 + seed * 0.1, 1.0),
-                      control1: peak(0.10, 0.45),
-                      control2: peak(0.18 + seed * 0.1, 0.95))
-        path.addCurve(to: peak(0.52, 0.55),
-                      control1: peak(0.40 + seed * 0.1, 0.85),
-                      control2: peak(0.46, 0.60))
-        path.addCurve(to: peak(0.78 - seed * 0.08, 0.92),
-                      control1: peak(0.62, 0.55),
-                      control2: peak(0.68 - seed * 0.08, 0.88))
-        path.addCurve(to: peak(1.0, 0.40),
-                      control1: peak(0.90 - seed * 0.08, 0.80),
-                      control2: peak(0.96, 0.48))
-        path.addLine(to: CGPoint(x: w, y: base))
-        path.closeSubpath()
-        return path
     }
 }
 
@@ -338,7 +239,7 @@ struct Chip: View {
                 if selected {
                     Capsule().fill(Design.buttonGradient)
                 } else {
-                    Capsule().fill(Color(.secondarySystemGroupedBackground))
+                    Capsule().fill(Color(.secondarySystemBackground))
                 }
             }
             .overlay(
@@ -388,7 +289,7 @@ struct GlassCard: ViewModifier {
             .background {
                 ZStack {
                     RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .fill(Color(.secondarySystemGroupedBackground))
+                        .fill(Color(.secondarySystemBackground))
                     if let tint {
                         RoundedRectangle(cornerRadius: corner, style: .continuous)
                             .fill(LinearGradient(

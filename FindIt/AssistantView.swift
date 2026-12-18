@@ -287,7 +287,8 @@ struct AssistantView: View {
         )
         .shadow(color: .black.opacity(0.10), radius: 14, y: 4)
         .padding(.horizontal, 12)
-        .padding(.bottom, 8)
+        .padding(.top, 6)
+        .padding(.bottom, 18)
     }
 
     private var canSend: Bool {

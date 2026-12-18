@@ -1043,18 +1043,16 @@ struct RoomArtImage: View {
     }
 }
 
-/// 岛台图四边羽化，融进山水背景，像参考图那样浮在页面上
+/// 岛台图四边羽化，融进白底，像参考图那样浮在页面上
 struct FeatherMask: ViewModifier {
     func body(content: Content) -> some View {
+        // 白色圆角形 + 模糊做四边羽化（旧版用黑色渐变 luminanceToAlpha，
+        // 黑色亮度为 0，整张岛台被蒙没了）
         content.mask(
-            ZStack {
-                LinearGradient(colors: [.clear, .black, .black, .clear],
-                               startPoint: .leading, endPoint: .trailing)
-                LinearGradient(colors: [.clear, .black, .black, .clear],
-                               startPoint: .top, endPoint: .bottom)
-            }
-            .compositingGroup()
-            .luminanceToAlpha()
+            RoundedRectangle(cornerRadius: 44, style: .continuous)
+                .fill(.white)
+                .padding(16)
+                .blur(radius: 16)
         )
     }
 }
