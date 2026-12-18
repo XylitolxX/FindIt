@@ -33,6 +33,8 @@ targets:
     dependencies:
       - target: FindItWidget
         embed: true
+      - sdk: RoomPlan.framework
+      - sdk: ARKit.framework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.xx.findit
