@@ -168,7 +168,7 @@ struct OrganizeView: View {
                                 QRLabelView(location: location)
                             } label: {
                                 Image(systemName: "qrcode")
-                                    .foregroundStyle(Color.accentColor)
+                                    .foregroundStyle(Design.brand)
                             }
                             if store.manualLocations.contains(location) {
                                 Button(role: .destructive) {

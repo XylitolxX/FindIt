@@ -190,7 +190,7 @@ struct CategoryManageView: View {
                         .foregroundStyle(.secondary)
                     Text(proposal.category)
                         .font(.headline)
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Design.brand)
                 }
             }
             .listStyle(.insetGrouped)
@@ -493,7 +493,7 @@ struct CategoryPickerView: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: Categories.icon(for: category))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Design.brand)
                     .frame(width: 28)
                 Text(category).foregroundStyle(.primary)
                 Spacer()
@@ -505,7 +505,7 @@ struct CategoryPickerView: View {
                 if selection == category {
                     Image(systemName: "checkmark")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Design.brand)
                 }
             }
         }

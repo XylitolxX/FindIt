@@ -410,7 +410,7 @@ struct ItemListView: View {
                     .blur(radius: 36)
                     .offset(x: 130, y: -80)
                 Circle()
-                    .fill(Color.orange.opacity(0.28))
+                    .fill(Design.warm.opacity(0.28))
                     .frame(width: 130, height: 130)
                     .blur(radius: 40)
                     .offset(x: -140, y: 80)

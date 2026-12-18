@@ -5,21 +5,29 @@ import UIKit
 /// 品牌色取自 App 图标的深青蓝，辅色橙（放大镜）；内容区用柔和渐变光晕和
 /// 卡片层次营造设计感，玻璃只留 dock 与悬浮层。深浅两套走语义色 + 光晕浓度。
 enum Design {
-    static let corner: CGFloat = 20
+    static var corner: CGFloat { CGFloat(ThemeSettings.shared.cardCorner) }
     static let smallCorner: CGFloat = 14
     static let pagePadding: CGFloat = 16
     static let fade = Animation.spring(response: 0.55, dampingFraction: 0.88)
     static let press = Animation.spring(response: 0.32, dampingFraction: 0.72)
 
-    /// 品牌青（与 AccentColor 一致，深浅由资产目录适配）
-    static let brand = Color.accentColor
-    static let brandDeep = Color(red: 0.05, green: 0.42, blue: 0.55)
-    static let brandBright = Color(red: 0.10, green: 0.68, blue: 0.75)
-    static let warm = Color.orange
+    /// 个性化主题色：全部来自 ThemeSettings，用户在「我的 → 个性化」里调，
+    /// 改完实时生效全 App（根视图观察 ThemeSettings.shared 触发重绘）。
+    static var brand: Color { ThemeSettings.shared.brandColor }
+    static var brandDeep: Color { ThemeSettings.shared.brandColor }
+    static var brandBright: Color { ThemeSettings.shared.heroEndColor }
+    static var warm: Color { ThemeSettings.shared.accentColor }
+    static var buttonColor: Color { ThemeSettings.shared.buttonColorValue }
 
-    /// Hero 渐变：深青蓝 → 青，克制不花哨
+    /// Hero 渐变：品牌主色 → 渐变终点色
     static var heroGradient: LinearGradient {
         LinearGradient(colors: [brandDeep, brandBright],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    /// 按钮渐变：按钮色 → 同色提亮
+    static var buttonGradient: LinearGradient {
+        LinearGradient(colors: [buttonColor, buttonColor.lightened(0.18)],
                        startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
@@ -32,6 +40,11 @@ enum Design {
 /// 分类配色：按大类给稳定颜色，列表/磁贴/chip/详情共用一套
 extension Categories {
     static func color(for category: String) -> Color {
+        ThemeSettings.shared.categoryColor(classic: classicColor(for: category),
+                                           group: groupName(for: category))
+    }
+
+    private static func classicColor(for category: String) -> Color {
         switch groupName(for: category) {
         case "证件贵重": return .indigo
         case "数码电子": return .blue
@@ -47,6 +60,11 @@ extension Categories {
     }
 
     static func groupColor(for groupName: String) -> Color {
+        ThemeSettings.shared.categoryColor(classic: classicGroupColor(for: groupName),
+                                           group: groupName)
+    }
+
+    private static func classicGroupColor(for groupName: String) -> Color {
         switch groupName {
         case "证件贵重": return .indigo
         case "数码电子": return .blue
@@ -83,8 +101,8 @@ struct BrandPrimaryButtonStyle: ButtonStyle {
         configuration.label
             .font(.headline)
             .foregroundStyle(.white)
-            .background(Design.heroGradient, in: Capsule())
-            .shadow(color: Design.brandDeep.opacity(isEnabled ? 0.35 : 0),
+            .background(Design.buttonGradient, in: Capsule())
+            .shadow(color: Design.buttonColor.opacity(isEnabled ? 0.35 : 0),
                     radius: 10, y: 4)
             .opacity(isEnabled ? 1 : 0.45)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
@@ -156,12 +174,12 @@ struct PageGlow: ViewModifier {
             ZStack {
                 Color(.systemGroupedBackground)
                 Circle()
-                    .fill(Design.brandBright.opacity(scheme == .dark ? 0.20 : 0.16))
+                    .fill(Design.brandBright.opacity((scheme == .dark ? 0.20 : 0.16) * ThemeSettings.shared.glowIntensity))
                     .frame(width: 420, height: 420)
                     .blur(radius: 90)
                     .offset(x: -130, y: -300)
                 Circle()
-                    .fill(Design.warm.opacity(scheme == .dark ? 0.12 : 0.10))
+                    .fill(Design.warm.opacity((scheme == .dark ? 0.12 : 0.10) * ThemeSettings.shared.glowIntensity))
                     .frame(width: 340, height: 340)
                     .blur(radius: 90)
                     .offset(x: 150, y: -260)
@@ -216,7 +234,7 @@ struct Chip: View {
             .foregroundStyle(selected ? .white : .primary)
             .background {
                 if selected {
-                    Capsule().fill(Design.heroGradient)
+                    Capsule().fill(Design.buttonGradient)
                 } else {
                     Capsule().fill(Color(.secondarySystemGroupedBackground))
                 }
@@ -225,7 +243,7 @@ struct Chip: View {
                 Capsule().strokeBorder(Color.primary.opacity(selected ? 0 : 0.06),
                                        lineWidth: 0.5)
             )
-            .shadow(color: selected ? Design.brandDeep.opacity(0.30) : .clear,
+            .shadow(color: selected ? Design.buttonColor.opacity(0.30) : .clear,
                     radius: 6, y: 3)
         }
         .buttonStyle(.pressable)
@@ -286,8 +304,10 @@ struct GlassCard: ViewModifier {
                     .strokeBorder(Color.primary.opacity(scheme == .dark ? 0.10 : 0.05),
                                   lineWidth: 0.5)
             )
-            .shadow(color: .black.opacity(scheme == .dark ? 0.25 : 0.06),
-                    radius: 12, y: 4)
+            .shadow(color: .black.opacity((scheme == .dark ? 0.25 : 0.06)
+                                            * ThemeSettings.shared.shadowIntensity),
+                    radius: 12 * ThemeSettings.shared.shadowIntensity,
+                    y: 4 * ThemeSettings.shared.shadowIntensity)
     }
 }
 
@@ -323,5 +343,242 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+// MARK: - 个性化主题（调色盘）
+
+/// 分类配色方案
+enum CategoryColorScheme: String, CaseIterable, Identifiable {
+    case classic = "经典彩色"
+    case mono = "品牌同色系"
+    case pastel = "柔和马卡龙"
+    case gray = "黑白灰阶"
+    var id: String { rawValue }
+}
+
+/// 一套预设主题：一键套用品牌/渐变/按钮/辅色/分类方案/光晕/圆角/投影
+struct ThemePreset: Identifiable {
+    let name: String
+    let brand: String
+    let heroEnd: String
+    let button: String
+    let accent: String
+    let categoryScheme: CategoryColorScheme
+    let glow: Double
+    let corner: Double
+    let shadow: Double
+    var id: String { name }
+}
+
+extension ThemePreset {
+    static let all: [ThemePreset] = [
+        ThemePreset(name: "深青蓝", brand: "0D6B8C", heroEnd: "1AADBF",
+                    button: "0D6B8C", accent: "FF9500",
+                    categoryScheme: .classic, glow: 1.0, corner: 20, shadow: 1.0),
+        ThemePreset(name: "紫靛", brand: "5E3FA8", heroEnd: "8E6BE8",
+                    button: "6A4BC4", accent: "FF7AB6",
+                    categoryScheme: .classic, glow: 1.1, corner: 22, shadow: 1.0),
+        ThemePreset(name: "橙暖", brand: "D96C1E", heroEnd: "F5A623",
+                    button: "E07B24", accent: "E5484D",
+                    categoryScheme: .pastel, glow: 1.1, corner: 20, shadow: 0.9),
+        ThemePreset(name: "绿野", brand: "1E7A4C", heroEnd: "3CB371",
+                    button: "21875A", accent: "F2C14E",
+                    categoryScheme: .classic, glow: 0.9, corner: 18, shadow: 0.9),
+        ThemePreset(name: "粉樱", brand: "D14D7E", heroEnd: "F28BB4",
+                    button: "D95D8C", accent: "8E6BE8",
+                    categoryScheme: .pastel, glow: 1.2, corner: 24, shadow: 0.8),
+        ThemePreset(name: "黑白极简", brand: "1C1C1E", heroEnd: "48484A",
+                    button: "1C1C1E", accent: "8E8E93",
+                    categoryScheme: .gray, glow: 0.4, corner: 14, shadow: 0.6),
+    ]
+}
+
+/// 主题存储：本地 UserDefaults，改动即时发布，根视图观察后全 App 重绘
+final class ThemeSettings: ObservableObject {
+    static let shared = ThemeSettings()
+
+    @Published var presetName: String { didSet { save("theme_preset", presetName) } }
+    @Published var brandHex: String { didSet { save("theme_brand", brandHex) } }
+    @Published var heroEndHex: String { didSet { save("theme_hero_end", heroEndHex) } }
+    @Published var buttonHex: String { didSet { save("theme_button", buttonHex) } }
+    @Published var accentHex: String { didSet { save("theme_accent", accentHex) } }
+    @Published var categorySchemeRaw: String { didSet { save("theme_category_scheme", categorySchemeRaw) } }
+    @Published var glowIntensity: Double { didSet { save("theme_glow", glowIntensity) } }
+    @Published var cardCorner: Double { didSet { save("theme_corner", cardCorner) } }
+    @Published var shadowIntensity: Double { didSet { save("theme_shadow", shadowIntensity) } }
+
+    private init() {
+        let d = UserDefaults.standard
+        let fallback = ThemePreset.all[0]
+        presetName = d.string(forKey: "theme_preset") ?? fallback.name
+        brandHex = d.string(forKey: "theme_brand") ?? fallback.brand
+        heroEndHex = d.string(forKey: "theme_hero_end") ?? fallback.heroEnd
+        buttonHex = d.string(forKey: "theme_button") ?? fallback.button
+        accentHex = d.string(forKey: "theme_accent") ?? fallback.accent
+        categorySchemeRaw = d.string(forKey: "theme_category_scheme")
+            ?? fallback.categoryScheme.rawValue
+        glowIntensity = d.object(forKey: "theme_glow") as? Double ?? fallback.glow
+        cardCorner = d.object(forKey: "theme_corner") as? Double ?? fallback.corner
+        shadowIntensity = d.object(forKey: "theme_shadow") as? Double ?? fallback.shadow
+    }
+
+    private func save(_ key: String, _ value: Any) {
+        UserDefaults.standard.set(value, forKey: key)
+    }
+
+    var brandColor: Color { Color(hex: brandHex) }
+    var heroEndColor: Color { Color(hex: heroEndHex) }
+    var buttonColorValue: Color { Color(hex: buttonHex) }
+    var accentColor: Color { Color(hex: accentHex) }
+    var categoryScheme: CategoryColorScheme {
+        CategoryColorScheme(rawValue: categorySchemeRaw) ?? .classic
+    }
+
+    func apply(_ preset: ThemePreset) {
+        presetName = preset.name
+        brandHex = preset.brand
+        heroEndHex = preset.heroEnd
+        buttonHex = preset.button
+        accentHex = preset.accent
+        categorySchemeRaw = preset.categoryScheme.rawValue
+        glowIntensity = preset.glow
+        cardCorner = preset.corner
+        shadowIntensity = preset.shadow
+    }
+
+    func resetToDefault() {
+        apply(ThemePreset.all[0])
+    }
+
+    /// 手动改任一颜色后不再算预设主题
+    func markCustom() {
+        if presetName != "自定义" { presetName = "自定义" }
+    }
+
+    /// 按分类配色方案变换经典色
+    func categoryColor(classic: Color, group: String) -> Color {
+        switch categoryScheme {
+        case .classic:
+            return classic
+        case .pastel:
+            return classic.pastelized()
+        case .gray:
+            let steps: [String: Double] = [
+                "证件贵重": 0.15, "数码电子": 0.30, "家居生活": 0.45,
+                "健康护理": 0.60, "工作学习": 0.25, "家庭成员": 0.50,
+                "出行运动": 0.38, "兴趣收藏": 0.55, "工具维修": 0.68,
+            ]
+            let level = steps[group] ?? 0.75
+            return Color(white: level)
+        case .mono:
+            let offsets: [String: Double] = [
+                "证件贵重": -0.06, "数码电子": 0.0, "家居生活": 0.06,
+                "健康护理": 0.12, "工作学习": -0.12, "家庭成员": 0.18,
+                "出行运动": -0.18, "兴趣收藏": 0.24, "工具维修": -0.24,
+            ]
+            return brandColor.hueShifted(offsets[group] ?? 0.30)
+        }
+    }
+}
+
+// MARK: - Color 工具（hex 存取 / 提亮 / 马卡龙 / 色相偏移）
+
+extension Color {
+    init(hex: String) {
+        let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        var value: UInt64 = 0
+        Scanner(string: cleaned).scanHexInt64(&value)
+        let r = Double((value >> 16) & 0xFF) / 255
+        let g = Double((value >> 8) & 0xFF) / 255
+        let b = Double(value & 0xFF) / 255
+        self.init(red: r, green: g, blue: b)
+    }
+
+    var hexString: String {
+        var r: CGFloat = 0
+        var g: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 0
+        UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return String(format: "%02X%02X%02X",
+                      Int((r * 255).rounded()),
+                      Int((g * 255).rounded()),
+                      Int((b * 255).rounded()))
+    }
+
+    func lightened(_ amount: Double) -> Color {
+        var h: CGFloat = 0
+        var s: CGFloat = 0
+        var v: CGFloat = 0
+        var a: CGFloat = 0
+        UIColor(self).getHue(&h, saturation: &s, brightness: &v, alpha: &a)
+        return Color(hue: Double(h),
+                     saturation: Double(max(s - CGFloat(amount) * 0.5, 0)),
+                     brightness: Double(min(v + CGFloat(amount), 1)))
+    }
+
+    func pastelized() -> Color {
+        var h: CGFloat = 0
+        var s: CGFloat = 0
+        var v: CGFloat = 0
+        var a: CGFloat = 0
+        UIColor(self).getHue(&h, saturation: &s, brightness: &v, alpha: &a)
+        return Color(hue: Double(h),
+                     saturation: Double(s * 0.45),
+                     brightness: Double(min(v + 0.12, 1)))
+    }
+
+    func hueShifted(_ offset: Double) -> Color {
+        var h: CGFloat = 0
+        var s: CGFloat = 0
+        var v: CGFloat = 0
+        var a: CGFloat = 0
+        UIColor(self).getHue(&h, saturation: &s, brightness: &v, alpha: &a)
+        var shifted = Double(h) + offset
+        shifted = shifted - floor(shifted)
+        return Color(hue: shifted,
+                     saturation: Double(max(s, 0.45)),
+                     brightness: Double(v))
+    }
+}
+
+extension Color {
+    /// 相对亮度（WCAG），判断白字压上去够不够清楚
+    var relativeLuminance: Double {
+        var r: CGFloat = 0
+        var g: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 0
+        UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a)
+        func channel(_ c: CGFloat) -> Double {
+            let v = Double(c)
+            return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+    }
+
+    /// 对比度自动修正：颜色太浅白字看不清时，逐步压暗到够用为止，
+    /// 防用户选出灾难配色；色相不变，只降明度、微提饱和。
+    func correctedForWhiteText() -> Color {
+        var result = self
+        var steps = 0
+        while result.relativeLuminance > 0.32 && steps < 12 {
+            var h: CGFloat = 0
+            var s: CGFloat = 0
+            var v: CGFloat = 0
+            var a: CGFloat = 0
+            UIColor(result).getHue(&h, saturation: &s, brightness: &v, alpha: &a)
+            result = Color(hue: Double(h),
+                           saturation: Double(min(s * 1.06, 1)),
+                           brightness: Double(v * 0.90))
+            steps += 1
+        }
+        return result
+    }
+
+    /// 由主色自动生成协调的渐变终点：提亮 + 色相微偏，像设计师配的双色渐变
+    func coordinatedGradientEnd() -> Color {
+        lightened(0.20).hueShifted(0.035).correctedForWhiteText()
     }
 }

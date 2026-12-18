@@ -126,8 +126,7 @@ struct AssistantView: View {
         .background {
             ZStack {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(LinearGradient(colors: [.purple, .indigo],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .fill(Design.heroGradient)
                 Circle()
                     .fill(.white.opacity(0.16))
                     .frame(width: 170, height: 170)
@@ -136,7 +135,7 @@ struct AssistantView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
-        .shadow(color: Color.purple.opacity(0.35), radius: 16, y: 8)
+        .shadow(color: Design.brandDeep.opacity(0.35), radius: 16, y: 8)
         .softAppear()
     }
 
@@ -206,7 +205,7 @@ struct AssistantView: View {
                     } else if !item.location.isEmpty {
                         Text(item.location)
                             .font(.title3.weight(.bold))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(Design.brand)
                             .lineLimit(2)
                     } else {
                         Text("还没记位置")
@@ -271,7 +270,7 @@ struct AssistantView: View {
             } label: {
                 Image(systemName: "arrow.up.circle.fill")
                     .font(.title2)
-                    .foregroundStyle(canSend ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(canSend ? Design.brand : Color.secondary)
             }
             .buttonStyle(.plain)
             .disabled(!canSend)

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var lock: AppLock
+    @ObservedObject private var theme = ThemeSettings.shared
     @Environment(\.scenePhase) var scenePhase
 
     @AppStorage(AssistantBallConfig.enabledKey) private var ballEnabled = true
@@ -68,6 +69,7 @@ struct ContentView: View {
                     .transition(.opacity)
             }
         }
+        .tint(theme.brandColor)
         .preferredColorScheme(AppearanceMode(rawValue: appearance)?.colorScheme)
         .animation(Design.fade, value: lock.isLocked)
         .sheet(isPresented: $showingAssistant) {

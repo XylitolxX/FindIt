@@ -37,8 +37,7 @@ struct AssistantBall: View {
 
     private var ball: some View {
         ZStack {
-            Circle().fill(LinearGradient(colors: [.purple, .indigo],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+            Circle().fill(Design.heroGradient)
             Circle().strokeBorder(.white.opacity(0.35), lineWidth: 0.5)
             Image(systemName: "sparkles")
                 .font(.title3.weight(.semibold))
@@ -46,7 +45,7 @@ struct AssistantBall: View {
         }
         .frame(width: size, height: size)
         .opacity(0.96)
-        .shadow(color: Color.purple.opacity(0.40), radius: 12, y: 4)
+        .shadow(color: Design.brandDeep.opacity(0.40), radius: 12, y: 4)
         .accessibilityLabel("AI 助手，点按打开，长按说话，可拖动")
     }
 

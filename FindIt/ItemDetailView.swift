@@ -94,7 +94,7 @@ struct ItemDetailView: View {
         VStack(spacing: 16) {
             Image(systemName: "lock.shield.fill")
                 .font(.system(size: 48))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Design.brand)
             Text("证件和贵重物品已锁定")
                 .font(.headline)
             Button {
@@ -307,7 +307,7 @@ struct ItemDetailView: View {
                     .labelsHidden()
                 }
                 ProgressView(value: Double(item.remainingPercent), total: 100)
-                    .tint(item.isLowStock ? .red : Color.accentColor)
+                    .tint(item.isLowStock ? .red : Design.brand)
                 if item.isLowStock {
                     Text("快用完了，记得补货。")
                         .font(.subheadline.weight(.semibold))

@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject var store: Store
+    @ObservedObject private var theme = ThemeSettings.shared
 
     @AppStorage(AIConfig.keyKey) private var apiKey = ""
     @AppStorage(AIConfig.baseURLKey) private var baseURL = AIConfig.defaultBaseURL
@@ -36,6 +37,25 @@ struct SettingsView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    NavigationLink {
+                        PersonalizeView()
+                    } label: {
+                        HStack(spacing: 12) {
+                            IconTile(systemImage: "paintpalette.fill",
+                                     size: 30, color: Design.brand)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("个性化调色")
+                                    .foregroundStyle(.primary)
+                                Text("主题色、组件颜色、预设主题")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(theme.presetName)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 Section("我的记物") {
                     settingRow("shippingbox.fill", .blue, "已记物品", "\(store.items.count) 件")
@@ -61,7 +81,7 @@ struct SettingsView: View {
                                 Spacer()
                                 if providerID == preset.id {
                                     Image(systemName: "checkmark")
-                                        .foregroundStyle(Color.accentColor)
+                                        .foregroundStyle(Design.brand)
                                 }
                             }
                         }
@@ -80,7 +100,7 @@ struct SettingsView: View {
                             Spacer()
                             if providerID == AIProviders.customID {
                                 Image(systemName: "checkmark")
-                                    .foregroundStyle(Color.accentColor)
+                                    .foregroundStyle(Design.brand)
                             }
                         }
                     }
@@ -129,7 +149,7 @@ struct SettingsView: View {
                                         .foregroundStyle(.secondary)
                                 } else if speechLocale == language.rawValue {
                                     Image(systemName: "checkmark")
-                                        .foregroundStyle(Color.accentColor)
+                                        .foregroundStyle(Design.brand)
                                 }
                             }
                         }
@@ -263,7 +283,7 @@ struct SettingsView: View {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .fill(Design.heroGradient)
                 Circle()
-                    .fill(Color.orange.opacity(0.30))
+                    .fill(Design.warm.opacity(0.30))
                     .frame(width: 140, height: 140)
                     .blur(radius: 38)
                     .offset(x: 130, y: -60)
