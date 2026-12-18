@@ -3,19 +3,15 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-// MARK: - 头像 / 名字 / 个性签名（本地保存）
+// MARK: - 头像 / 名字（本地保存）
 
 @MainActor
 final class ProfileSettings: ObservableObject {
     static let shared = ProfileSettings()
     static let nicknameKey = "profile.nickname"
-    static let signatureKey = "profile.signature"
 
     @Published var nickname: String {
         didSet { UserDefaults.standard.set(nickname, forKey: Self.nicknameKey) }
-    }
-    @Published var signature: String {
-        didSet { UserDefaults.standard.set(signature, forKey: Self.signatureKey) }
     }
     @Published var avatarImage: UIImage?
 
@@ -26,7 +22,6 @@ final class ProfileSettings: ObservableObject {
 
     private init() {
         nickname = UserDefaults.standard.string(forKey: Self.nicknameKey) ?? ""
-        signature = UserDefaults.standard.string(forKey: Self.signatureKey) ?? ""
         if let data = try? Data(contentsOf: avatarURL) {
             avatarImage = UIImage(data: data)
         }
@@ -188,11 +183,10 @@ struct ProfileEditView: View {
                 Section {
                     TextField("名字", text: $profile.nickname)
                         .textInputAutocapitalization(.never)
-                    TextField("个性签名", text: $profile.signature)
                 } header: {
-                    Text("名字和签名")
+                    Text("名字")
                 } footer: {
-                    Text("头像、名字和签名只存在这台手机里，不联网、不上传。名字会显示在「我的」页，助手也会用名字跟你打招呼。")
+                    Text("头像和名字只存在这台手机里，不联网、不上传。名字会显示在「我的」页，助手也会用名字跟你打招呼。")
                 }
                 if profile.avatarImage != nil {
                     Section {

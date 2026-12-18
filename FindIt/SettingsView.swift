@@ -162,8 +162,6 @@ struct SettingsView: View {
     }
 
     private var profileSubtitle: String {
-        let sig = profile.signature.trimmingCharacters(in: .whitespaces)
-        if !sig.isEmpty { return sig }
         if profile.hasProfile {
             return "已记 \(store.items.count) 件 · \(aiSummary)"
         }
