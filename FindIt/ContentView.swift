@@ -150,8 +150,9 @@ struct ContentView: View {
 }
 
 
-/// 液态玻璃 dock：选中胶囊 matchedGeometry 流体滑移+拉伸，
-/// 切换时整条 dock 弹性形变（横拉竖压再回弹），图标弹跳。
+/// 液态玻璃 dock（严格按参考视频）：每个 tab 是独立玻璃件，
+/// 选中件拉伸成带字胶囊、未选中缩成圆钮，切换时玻璃件分裂/合并、
+/// 整条弹性形变、高光扫过。不是系统条硬切，也不是含蓄淡入。
 struct LiquidDock: View {
     @Binding var selected: ContentView.AppTab
     @ObservedObject private var theme = ThemeSettings.shared
@@ -167,52 +168,58 @@ struct LiquidDock: View {
     ]
 
     var body: some View {
-        LiquidGlassContainer(spacing: 24) {
-            HStack(spacing: 2) {
+        LiquidGlassContainer(spacing: 30) {
+            HStack(spacing: 8) {
                 ForEach(items, id: \.tab) { item in
-                    dockButton(item)
+                    dockPiece(item)
                 }
             }
-            .padding(6)
-            .liquidGlass(corner: 36)
+            .padding(7)
+            .liquidGlass(corner: 40)
             .liquidGlassID("dock", in: glassNS)
-            .overlay { LiquidHighlight(active: highlight, corner: 36) }
-            .scaleEffect(x: squashed ? 1.045 : 1, y: squashed ? 0.90 : 1,
+            .overlay { LiquidHighlight(active: highlight, corner: 40) }
+            .scaleEffect(x: squashed ? 1.06 : 1, y: squashed ? 0.88 : 1,
                          anchor: .bottom)
-            .shadow(color: .black.opacity(0.18), radius: 22, y: 10)
+            .shadow(color: .black.opacity(0.20), radius: 24, y: 12)
         }
         .animation(Design.liquid, value: selected)
         .onChange(of: selected) { _, _ in deform() }
     }
 
-    private func dockButton(_ item: (tab: ContentView.AppTab, title: String,
-                                     icon: String)) -> some View {
+    private func dockPiece(_ item: (tab: ContentView.AppTab, title: String,
+                                    icon: String)) -> some View {
         let isSelected = selected == item.tab
         return Button {
             if isSelected { deform() }
             withAnimation(Design.liquid) { selected = item.tab }
         } label: {
-            VStack(spacing: 2) {
+            HStack(spacing: 6) {
                 Image(systemName: item.icon)
-                    .font(.system(size: 21, weight: .semibold))
+                    .font(.system(size: 20, weight: .semibold))
                     .symbolEffect(.bounce, value: isSelected)
-                    .scaleEffect(isSelected ? 1.12 : 1)
-                Text(item.title)
-                    .font(.caption2.weight(isSelected ? .bold : .medium))
+                    .scaleEffect(isSelected ? 1.15 : 1)
+                if isSelected {
+                    Text(item.title)
+                        .font(.subheadline.weight(.bold))
+                        .lineLimit(1)
+                        .transition(.scale(scale: 0.3, anchor: .leading)
+                            .combined(with: .opacity))
+                }
             }
-            .foregroundStyle(isSelected ? Design.brand : Color.secondary)
-            .frame(maxWidth: .infinity)
-            .frame(height: 54)
+            .foregroundStyle(isSelected ? .white : Color.secondary)
+            .frame(width: isSelected ? 118 : 56, height: 56)
             .background {
                 if isSelected {
                     Capsule(style: .continuous)
-                        .fill(Design.brand.opacity(0.16))
+                        .fill(Design.buttonGradient)
                         .overlay(Capsule(style: .continuous)
-                            .strokeBorder(.white.opacity(0.55), lineWidth: 0.8))
+                            .strokeBorder(.white.opacity(0.6), lineWidth: 0.8))
                         .matchedGeometryEffect(id: "dockSelection", in: glassNS)
-                        .liquidGlassID("dockSelection", in: glassNS)
                 }
             }
+            .liquidGlass(corner: 28, tint: isSelected ? Design.brand.opacity(0.35) : nil)
+            .liquidGlassID("dock-\(item.title)", in: glassNS)
+            .scaleEffect(x: isSelected ? 1 : 0.94, y: isSelected ? 1 : 0.94)
             .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(.plain)
@@ -221,13 +228,13 @@ struct LiquidDock: View {
     }
 
     private func deform() {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         highlight.toggle()
-        withAnimation(.spring(response: 0.30, dampingFraction: 0.45)) {
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.42)) {
             squashed = true
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.52)) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            withAnimation(.spring(response: 0.58, dampingFraction: 0.50)) {
                 squashed = false
             }
         }
