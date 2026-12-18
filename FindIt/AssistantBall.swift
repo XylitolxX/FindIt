@@ -24,115 +24,116 @@ struct AssistantBall: View {
     @State private var longFired = false
     @State private var moved = false
     @State private var expanded = false
+    @State private var squashed = false
+    @Namespace private var glassNS
 
-    private let size: CGFloat = 50
+    private let size: CGFloat = 62
 
     var body: some View {
         GeometryReader { geo in
             ZStack {
                 if expanded {
-                    Color.black.opacity(0.38)
+                    Color.black.opacity(0.34)
                         .ignoresSafeArea()
                         .transition(.opacity)
                         .onTapGesture { collapse {} }
-                    // 点开放大到中心陪完成语音任务，完事缩回角落
-                    VStack(spacing: 18) {
-                        PetAssistantView(mood: .happy, size: 210)
-                        Text("我陪你找，说一句就行")
-                            .font(.title3.weight(.bold))
-                            .foregroundStyle(.white)
-                            .shadow(color: .black.opacity(0.4), radius: 8, y: 2)
-                        HStack(spacing: 12) {
-                            morphOption(icon: "mic.fill", title: "说话找") {
-                                collapse { onLongPress() }
-                            }
-                            morphOption(icon: "sparkles", title: "问助手") {
-                                collapse { onTap() }
-                            }
-                        }
-                        .padding(10)
-                        .background(.ultraThinMaterial, in: Capsule())
-                    }
-                    .transition(.scale(scale: 0.25, anchor: .bottomTrailing)
-                        .combined(with: .opacity))
-                } else {
-                    ball
-                        .position(x: centerX(in: geo.size) + dragOffset.width,
-                                  y: centerY(in: geo.size) + dragOffset.height)
-                        .gesture(dragGesture(in: geo.size))
-                        .transition(.scale(scale: 0.6, anchor: .bottomTrailing)
-                            .combined(with: .opacity))
                 }
+                morphCapsule(in: geo.size)
             }
-            .animation(.spring(response: 0.52, dampingFraction: 0.62), value: expanded)
+            .animation(Design.liquid, value: expanded)
         }
         .ignoresSafeArea()
     }
 
-    /// 流体 morph：圆球弹性形变成玻璃胶囊菜单，再收拢回圆球
-    private var ball: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: expanded ? 32 : size / 2,
-                             style: .continuous)
-                .fill(Design.heroGradient)
-            RoundedRectangle(cornerRadius: expanded ? 32 : size / 2,
-                             style: .continuous)
-                .strokeBorder(.white.opacity(0.4), lineWidth: 0.6)
-            if expanded {
-                HStack(spacing: 6) {
-                    PetAssistantView(mood: .happy, size: 52)
-                    morphOption(icon: "sparkles", title: "问助手") {
-                        collapse { onTap() }
-                    }
-                    morphOption(icon: "mic.fill", title: "说话找") {
-                        collapse { onLongPress() }
-                    }
-                    Button {
-                        collapse {}
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 34, height: 34)
-                            .background(.white.opacity(0.22), in: Circle())
-                    }
-                    .buttonStyle(.pressable)
+    /// 液态玻璃形变本体：同一个玻璃件从圆球拉伸长成菜单面板，
+    /// 位置同时流向屏幕中心；选项像视频里状态菜单一样从胶囊里逐个长出，
+    /// 收起时反向缩回角落圆球。不是整块淡入缩放。
+    private func morphCapsule(in bounds: CGSize) -> some View {
+        let width: CGFloat = expanded ? min(bounds.width - 44, 330) : size
+        let height: CGFloat = expanded ? 316 : size
+        let corner: CGFloat = expanded ? 40 : size / 2
+        let targetX = expanded ? bounds.width / 2
+            : centerX(in: bounds) + dragOffset.width
+        let targetY = expanded ? bounds.height * 0.46
+            : centerY(in: bounds) + dragOffset.height
+        return LiquidGlassContainer(spacing: 26) {
+            ZStack {
+                // 玻璃本体：品牌色微染的原生液态玻璃，形变全程折射背景
+                Color.clear
+                    .liquidGlass(corner: corner,
+                                 tint: Design.brand.opacity(expanded ? 0.10 : 0.28))
+                    .liquidGlassID("petCapsule", in: glassNS)
+                if expanded {
+                    expandedContent
+                        .transition(.opacity.combined(
+                            with: .scale(scale: 0.55, anchor: .bottomTrailing)))
+                } else {
+                    PetAssistantView(size: size + 16)
+                        .transition(.opacity.combined(with: .scale(scale: 0.5)))
                 }
-                .padding(.horizontal, 10)
-                .transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .trailing)))
-            } else {
-                PetAssistantView(size: size + 14)
-                    .transition(.opacity.combined(with: .scale(scale: 0.5)))
             }
+            .frame(width: width, height: height)
+            .overlay { LiquidHighlight(active: expanded, corner: corner) }
+            .scaleEffect(x: squashed ? 1.10 : 1, y: squashed ? 0.86 : 1,
+                         anchor: .bottom)
+            .shadow(color: Design.brandDeep.opacity(0.38),
+                    radius: expanded ? 30 : 14, y: expanded ? 16 : 6)
+            .position(x: targetX, y: targetY)
+            .gesture(expanded ? nil : dragGesture(in: bounds))
+            .accessibilityLabel("小龙助手，点按展开菜单，长按说话，可拖动")
         }
-        .frame(width: expanded ? 292 : size, height: expanded ? 68 : size)
-        .scaleEffect(x: expanded ? 1 : 1, y: expanded ? 1 : 1)
-        .opacity(0.97)
-        .shadow(color: Design.brandDeep.opacity(0.40),
-                radius: expanded ? 22 : 12, y: expanded ? 10 : 4)
-        .animation(.spring(response: 0.48, dampingFraction: 0.62), value: expanded)
-        .accessibilityLabel("AI 助手，点按展开菜单，长按说话，可拖动")
     }
 
-    private func morphOption(icon: String, title: String,
+    private var expandedContent: some View {
+        VStack(spacing: 14) {
+            PetAssistantView(mood: .happy, size: 132)
+                .padding(.top, 6)
+            Text("我陪你找，说一句就行")
+                .font(.title3.weight(.bold))
+                .foregroundStyle(.primary)
+            HStack(spacing: 12) {
+                morphOption(icon: "mic.fill", title: "说话找", delay: 0.10) {
+                    collapse { onLongPress() }
+                }
+                morphOption(icon: "sparkles", title: "问助手", delay: 0.20) {
+                    collapse { onTap() }
+                }
+            }
+            Button {
+                collapse {}
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 34, height: 34)
+                    .liquidGlass(corner: 17)
+            }
+            .buttonStyle(.pressable)
+        }
+        .padding(18)
+    }
+
+    private func morphOption(icon: String, title: String, delay: Double,
                              action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon)
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(.white.opacity(0.22), in: Capsule())
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .background(Design.buttonGradient, in: Capsule(style: .continuous))
+                .liquidGlassID("option-\(title)", in: glassNS)
         }
         .buttonStyle(.pressable)
+        .transition(.scale(scale: 0.3, anchor: .bottom)
+            .combined(with: .opacity))
+        .animation(Design.liquid.delay(delay), value: expanded)
     }
 
     private func collapse(then action: @escaping () -> Void) {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.66)) {
-            expanded = false
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { action() }
+        withAnimation(Design.liquid) { expanded = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.38) { action() }
     }
 
     private func centerX(in bounds: CGSize) -> CGFloat {
@@ -140,15 +141,17 @@ struct AssistantBall: View {
     }
 
     private func centerY(in bounds: CGSize) -> CGFloat {
-        min(max(bounds.height * savedY, size / 2 + 60), bounds.height - size / 2 - 90)
+        min(max(bounds.height * savedY, size / 2 + 60), bounds.height - size / 2 - 120)
     }
 
     private func dragGesture(in bounds: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                if pressStart == nil { pressStart = Date() }
+                if pressStart == nil {
+                    pressStart = Date()
+                    withAnimation(Design.liquidFast) { squashed = true }
+                }
                 if hypot(value.translation.width, value.translation.height) > 10 {
-                    if expanded { expanded = false }
                     moved = true
                     dragOffset = value.translation
                 } else if !longFired, let start = pressStart,
@@ -159,6 +162,7 @@ struct AssistantBall: View {
                 }
             }
             .onEnded { value in
+                withAnimation(Design.liquid) { squashed = false }
                 defer {
                     pressStart = nil
                     longFired = false
@@ -166,20 +170,17 @@ struct AssistantBall: View {
                     dragOffset = .zero
                 }
                 if moved {
-                    // 贴边并记住位置
                     let rawX = centerX(in: bounds) + value.translation.width
                     let rawY = centerY(in: bounds) + value.translation.height
-                    withAnimation(Design.fade) {
+                    withAnimation(Design.liquid) {
                         savedX = rawX < bounds.width / 2
                             ? (size / 2 + 6) / bounds.width
                             : 1 - (size / 2 + 6) / bounds.width
-                        savedY = min(max(rawY / bounds.height, 0.12), 0.88)
+                        savedY = min(max(rawY / bounds.height, 0.12), 0.84)
                     }
                 } else if !longFired {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    withAnimation(.spring(response: 0.48, dampingFraction: 0.62)) {
-                        expanded.toggle()
-                    }
+                    withAnimation(Design.liquid) { expanded.toggle() }
                 }
             }
     }

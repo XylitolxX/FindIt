@@ -27,29 +27,30 @@ struct ContentView: View {
             // 低版本系统材质回退。不自绘 dock。
             TabView(selection: $selectedTab) {
                 ItemListView()
-                    .tabItem {
-                        Label("FindIt", systemImage: "shippingbox.fill")
-                    }
+                    .toolbar(.hidden, for: .tabBar)
                     .tag(AppTab.items)
                 NavigationStack {
                     AssistantView(voiceTrigger: assistantVoiceTrigger)
                 }
-                .tabItem {
-                    Label("小龙", systemImage: "pawprint.fill")
+                .safeAreaInset(edge: .bottom) {
+                    Color.clear.frame(height: 82)
                 }
+                .toolbar(.hidden, for: .tabBar)
                 .tag(AppTab.assistant)
                 OrganizeView()
-                    .tabItem {
-                        Label("收纳", systemImage: "archivebox.fill")
-                    }
+                    .toolbar(.hidden, for: .tabBar)
                     .tag(AppTab.organize)
                 SettingsView()
-                    .tabItem {
-                        Label("我的", systemImage: "person.crop.circle.fill")
-                    }
+                    .toolbar(.hidden, for: .tabBar)
                     .tag(AppTab.mine)
             }
-            .nativeDock()
+            // 液态玻璃 dock：玻璃胶囊悬浮，选中件在里面流体滑动拉伸，
+            // 内容从玻璃下透出折射（视频同款），不是系统条硬切。
+            LiquidDock(selected: $selectedTab)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .ignoresSafeArea(edges: .bottom)
             // 悬浮助手球：现有 AI 找物助手的呼出入口，不单独做一套
             if ballEnabled && !lock.isLocked && !showingAssistant && selectedTab != .assistant {
                 AssistantBall(
@@ -145,6 +146,91 @@ struct ContentView: View {
             }
             guard wakeWordEnabled, !showingAssistant, !wakeSpeech.isRecording else { return }
             await wakeSpeech.start()
+        }
+    }
+}
+
+
+/// 液态玻璃 dock：选中胶囊 matchedGeometry 流体滑移+拉伸，
+/// 切换时整条 dock 弹性形变（横拉竖压再回弹），图标弹跳。
+struct LiquidDock: View {
+    @Binding var selected: ContentView.AppTab
+    @ObservedObject private var theme = ThemeSettings.shared
+    @Namespace private var glassNS
+    @State private var squashed = false
+    @State private var highlight = false
+
+    private let items: [(tab: ContentView.AppTab, title: String, icon: String)] = [
+        (.items, "FindIt", "shippingbox.fill"),
+        (.assistant, "小龙", "pawprint.fill"),
+        (.organize, "收纳", "archivebox.fill"),
+        (.mine, "我的", "person.crop.circle.fill"),
+    ]
+
+    var body: some View {
+        LiquidGlassContainer(spacing: 24) {
+            HStack(spacing: 2) {
+                ForEach(items, id: \.tab) { item in
+                    dockButton(item)
+                }
+            }
+            .padding(6)
+            .liquidGlass(corner: 36)
+            .liquidGlassID("dock", in: glassNS)
+            .overlay { LiquidHighlight(active: highlight, corner: 36) }
+            .scaleEffect(x: squashed ? 1.045 : 1, y: squashed ? 0.90 : 1,
+                         anchor: .bottom)
+            .shadow(color: .black.opacity(0.18), radius: 22, y: 10)
+        }
+        .animation(Design.liquid, value: selected)
+        .onChange(of: selected) { _, _ in deform() }
+    }
+
+    private func dockButton(_ item: (tab: ContentView.AppTab, title: String,
+                                     icon: String)) -> some View {
+        let isSelected = selected == item.tab
+        return Button {
+            if isSelected { deform() }
+            withAnimation(Design.liquid) { selected = item.tab }
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: item.icon)
+                    .font(.system(size: 21, weight: .semibold))
+                    .symbolEffect(.bounce, value: isSelected)
+                    .scaleEffect(isSelected ? 1.12 : 1)
+                Text(item.title)
+                    .font(.caption2.weight(isSelected ? .bold : .medium))
+            }
+            .foregroundStyle(isSelected ? Design.brand : Color.secondary)
+            .frame(maxWidth: .infinity)
+            .frame(height: 54)
+            .background {
+                if isSelected {
+                    Capsule(style: .continuous)
+                        .fill(Design.brand.opacity(0.16))
+                        .overlay(Capsule(style: .continuous)
+                            .strokeBorder(.white.opacity(0.55), lineWidth: 0.8))
+                        .matchedGeometryEffect(id: "dockSelection", in: glassNS)
+                        .liquidGlassID("dockSelection", in: glassNS)
+                }
+            }
+            .contentShape(Capsule(style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func deform() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        highlight.toggle()
+        withAnimation(.spring(response: 0.30, dampingFraction: 0.45)) {
+            squashed = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+            withAnimation(.spring(response: 0.55, dampingFraction: 0.52)) {
+                squashed = false
+            }
         }
     }
 }
