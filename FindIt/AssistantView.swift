@@ -46,7 +46,7 @@ struct AssistantView: View {
                         }
                         if busy {
                             HStack(spacing: 8) {
-                                ProgressView()
+                                PetAssistantView(mood: .happy, size: 40)
                                 Text("正在帮你找…")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
@@ -98,12 +98,8 @@ struct AssistantView: View {
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .padding(11)
-                    .background(.white.opacity(0.20),
-                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                PetAssistantView(mood: speech.isRecording ? .listening : .idle,
+                                 size: 64)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(profile.hasProfile ? "\(profile.displayName)，懒得翻就问我" : "懒得翻就问我")
                         .font(.title3.weight(.bold))

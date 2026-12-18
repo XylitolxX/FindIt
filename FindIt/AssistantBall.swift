@@ -48,6 +48,7 @@ struct AssistantBall: View {
                 .strokeBorder(.white.opacity(0.4), lineWidth: 0.6)
             if expanded {
                 HStack(spacing: 6) {
+                    PetAssistantView(mood: .happy, size: 52)
                     morphOption(icon: "sparkles", title: "问助手") {
                         collapse { onTap() }
                     }
@@ -68,13 +69,11 @@ struct AssistantBall: View {
                 .padding(.horizontal, 10)
                 .transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .trailing)))
             } else {
-                Image(systemName: "sparkles")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
+                PetAssistantView(size: size + 14)
                     .transition(.opacity.combined(with: .scale(scale: 0.5)))
             }
         }
-        .frame(width: expanded ? 232 : size, height: expanded ? 64 : size)
+        .frame(width: expanded ? 292 : size, height: expanded ? 68 : size)
         .scaleEffect(x: expanded ? 1 : 1, y: expanded ? 1 : 1)
         .opacity(0.97)
         .shadow(color: Design.brandDeep.opacity(0.40),
@@ -178,6 +177,88 @@ struct ShakeDetector: UIViewRepresentable {
         override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
             if motion == .motionShake { onShake?() }
             super.motionEnded(motion, with: event)
+        }
+    }
+}
+
+/// Q 版萌宠助手：待机呼吸/摆动/眨眼，听语音耳朵动+波形，回答开心蹦跳
+struct PetAssistantView: View {
+    enum Mood { case idle, listening, happy }
+    var mood: Mood = .idle
+    var size: CGFloat = 56
+    @State private var breathing = false
+    @State private var blinking = false
+    @State private var hopping = false
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            RoomArtImage(name: "pet-owl")
+                .frame(width: size, height: size)
+                .clipped()
+                .scaleEffect(x: blinking ? 1.04 : (breathing ? 1.03 : 0.98),
+                             y: blinking ? 0.88 : (breathing ? 0.97 : 1.02),
+                             anchor: .bottom)
+                .rotationEffect(.degrees(mood == .listening
+                                         ? (breathing ? -5 : 5)
+                                         : (breathing ? -2.5 : 2.5)),
+                                anchor: .bottom)
+                .offset(y: hopping ? -size * 0.22 : 0)
+                .shadow(color: .black.opacity(0.22), radius: 8, y: 5)
+            if mood == .listening {
+                HStack(spacing: 3) {
+                    ForEach(0..<5, id: \.self) { index in
+                        Capsule()
+                            .fill(Design.buttonColor)
+                            .frame(width: 4,
+                                   height: breathing ? CGFloat(8 + (index % 3) * 7) : 7)
+                    }
+                }
+                .offset(y: size * 0.16)
+                .animation(.easeInOut(duration: 0.32).repeatForever(autoreverses: true),
+                           value: breathing)
+            }
+            if mood == .happy {
+                Image(systemName: "heart.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.pink)
+                    .offset(x: size * 0.34, y: -size * 0.78)
+                    .scaleEffect(breathing ? 1.25 : 0.9)
+            }
+        }
+        .frame(width: size, height: size)
+        .onAppear {
+            withAnimation(.easeInOut(duration: mood == .listening ? 0.45 : 1.5)
+                .repeatForever(autoreverses: true)) {
+                breathing = true
+            }
+            startBlinking()
+            if mood == .happy { hop() }
+        }
+        .onChange(of: mood) { _, newMood in
+            if newMood == .happy { hop() }
+        }
+        .onTapGesture { hop() }
+    }
+
+    private func hop() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.45)) {
+            hopping = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.55)) {
+                hopping = false
+            }
+        }
+    }
+
+    private func startBlinking() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double.random(in: 2.2...4.2)) {
+            withAnimation(.easeInOut(duration: 0.09)) { blinking = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) {
+                withAnimation(.easeInOut(duration: 0.12)) { blinking = false }
+                startBlinking()
+            }
         }
     }
 }
