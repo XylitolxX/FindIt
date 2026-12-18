@@ -228,8 +228,8 @@ struct RoomLayoutPlanView: View {
     var body: some View {
         GeometryReader { geo in
             let bounds = self.bounds
-            let scale = min(geo.size.width / max(bounds.width, 0.1),
-                            geo.size.height / max(bounds.height, 0.1)) * 0.9
+            let scale = min(geo.size.width / CGFloat(max(bounds.width, 0.1)),
+                            geo.size.height / CGFloat(max(bounds.height, 0.1))) * 0.9
             ZStack {
                 // 电影级地面：深色木地板 + 暖光晕 + 暗角
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
