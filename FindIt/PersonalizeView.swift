@@ -6,6 +6,8 @@ import SwiftUI
 struct PersonalizeView: View {
     @ObservedObject private var theme = ThemeSettings.shared
     @Environment(\.colorScheme) private var scheme
+    /// 色轮当前编辑的组件颜色，完全由用户自由选
+    @State private var target: ColorRole = .brand
 
     /// 调色盘预设色板
     private let swatches: [String] = [
@@ -14,62 +16,82 @@ struct PersonalizeView: View {
     ]
 
     var body: some View {
-        List {
-            Section {
-                homeThumbnail
-                    .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
-                    .listRowBackground(Color.clear)
-            } header: {
-                Text("实时预览")
-            } footer: {
-                Text("当前主题：\(theme.presetName)。改动立刻生效整个 App，深浅模式都适配，只存在这台手机里。颜色太浅时会自动压暗，保证白字看得清。")
-            }
-
-            Section("预设主题") {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()),
-                                    GridItem(.flexible())], spacing: 12) {
-                    ForEach(ThemePreset.all) { preset in
-                        presetTile(preset)
+        // 用 ScrollView 而非 List：List 同一行多个按钮会被行点击吞掉，
+        // 色点/预设点不了就是这个原因。ScrollView 里每个控件独立响应。
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                group("实时预览",
+                      footer: "当前主题：\(theme.presetName)。拖色轮时这里和主界面实时变色，深浅模式都适配，只存在这台手机里。") {
+                    homeThumbnail
+                }
+                group("预设主题") {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()),
+                                        GridItem(.flexible())], spacing: 12) {
+                        ForEach(ThemePreset.all) { preset in
+                            presetTile(preset)
+                        }
                     }
                 }
-                .padding(.vertical, 4)
-            }
-
-            Section {
-                swatchRow
-                colorRow("品牌主色", keyPath: \.brandHex, role: .brand)
-                colorRow("Hero 渐变终点", keyPath: \.heroEndHex, role: .heroEnd)
-                colorRow("按钮颜色", keyPath: \.buttonHex, role: .button)
-                colorRow("辅色（光晕点缀）", keyPath: \.accentHex, role: .accent)
-            } header: {
-                Text("调色盘")
-            } footer: {
-                Text("点色块整套配好：主色换该色，渐变终点和按钮自动协调。点右边色轮可自定义任意颜色。")
-            }
-
-            Section {
-                Picker("分类配色", selection: $theme.categorySchemeRaw) {
-                    ForEach(CategoryColorScheme.allCases) { scheme in
-                        Text(scheme.rawValue).tag(scheme.rawValue)
+                group("无级色轮",
+                      footer: "先选要改的组件，再拖色轮和中间色板，选什么就是什么，不限制预设。智能协调只在你点的时候才帮你配整套，不会覆盖你的选择。") {
+                    VStack(spacing: 16) {
+                        targetChips
+                        colorWheel
+                        swatchRow
+                        Button {
+                            coordinateWholeSet()
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "wand.and.stars")
+                                Text("按主色智能协调整套")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            .foregroundStyle(Design.brand)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 10)
+                            .background(Design.brand.opacity(0.12), in: Capsule())
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.pressable)
+                        VStack(spacing: 0) {
+                            colorRow("品牌主色", keyPath: \.brandHex, role: .brand)
+                            Divider().padding(.leading, 54)
+                            colorRow("Hero 渐变终点", keyPath: \.heroEndHex, role: .heroEnd)
+                            Divider().padding(.leading, 54)
+                            colorRow("按钮颜色", keyPath: \.buttonHex, role: .button)
+                            Divider().padding(.leading, 54)
+                            colorRow("辅色（光晕点缀）", keyPath: \.accentHex, role: .accent)
+                        }
                     }
+                    .padding(16)
+                    .glassCard()
                 }
-                categoryDots
-            } header: {
-                Text("分类配色方案")
-            } footer: {
-                Text("10 大类的颜色风格，列表、磁贴、详情一起变。")
-            }
-
-            Section("界面质感") {
-                sliderRow("背景光晕强度", value: $theme.glowIntensity,
-                          range: 0...1.6, icon: "sun.max.fill")
-                sliderRow("卡片圆角", value: $theme.cardCorner,
-                          range: 8...30, icon: "square.on.square")
-                sliderRow("卡片投影", value: $theme.shadowIntensity,
-                          range: 0...1.6, icon: "shadow")
-            }
-
-            Section {
+                group("分类配色方案",
+                      footer: "10 大类的颜色风格，列表、磁贴、详情一起变。") {
+                    VStack(spacing: 12) {
+                        Picker("分类配色", selection: $theme.categorySchemeRaw) {
+                            ForEach(CategoryColorScheme.allCases) { scheme in
+                                Text(scheme.rawValue).tag(scheme.rawValue)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        categoryDots
+                    }
+                    .padding(16)
+                    .glassCard()
+                }
+                group("界面质感") {
+                    VStack(spacing: 14) {
+                        sliderRow("背景光晕强度", value: $theme.glowIntensity,
+                                  range: 0...1.6, icon: "sun.max.fill")
+                        sliderRow("卡片圆角", value: $theme.cardCorner,
+                                  range: 8...30, icon: "square.on.square")
+                        sliderRow("卡片投影", value: $theme.shadowIntensity,
+                                  range: 0...1.6, icon: "shadow")
+                    }
+                    .padding(16)
+                    .glassCard()
+                }
                 Button(role: .destructive) {
                     withAnimation(Design.fade) { theme.resetToDefault() }
                 } label: {
@@ -77,15 +99,37 @@ struct PersonalizeView: View {
                         IconTile(systemImage: "arrow.counterclockwise",
                                  size: 30, color: .gray)
                         Text("恢复默认（深青蓝）")
+                        Spacer()
                     }
+                    .padding(14)
+                    .glassCard()
+                    .contentShape(RoundedRectangle(cornerRadius: Design.corner,
+                                                   style: .continuous))
                 }
+                .buttonStyle(.pressable)
             }
+            .padding(.horizontal, Design.pagePadding)
+            .padding(.vertical, 12)
         }
-        .scrollContentBackground(.hidden)
         .pageGlow()
         .navigationTitle("个性化")
         .navigationBarTitleDisplayMode(.large)
-        .animation(Design.fade, value: theme.brandHex)
+    }
+
+    @ViewBuilder
+    private func group<Content: View>(_ title: String, footer: String? = nil,
+                                      @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.title3.weight(.bold))
+                .foregroundStyle(.primary)
+            content()
+            if let footer {
+                Text(footer)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 
     // MARK: - 真实主页缩略预览
@@ -334,6 +378,7 @@ struct PersonalizeView: View {
                     .font(.subheadline.weight(selected ? .semibold : .medium))
                     .foregroundStyle(.primary)
             }
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.pressable)
     }
@@ -353,7 +398,7 @@ struct PersonalizeView: View {
     }
 
     private func swatch(_ hex: String) -> some View {
-        let selected = theme.brandHex == hex
+        let selected = theme[keyPath: target.keyPath] == hex
         let color = Color(hex: hex)
         return Button {
             pickSwatch(hex)
@@ -386,25 +431,161 @@ struct PersonalizeView: View {
             .shadow(color: color.opacity(0.45), radius: 7, y: 3)
             .scaleEffect(selected ? 1.08 : 1)
             .animation(Design.press, value: selected)
+            .frame(width: 54, height: 54)
+            .contentShape(Circle())
         }
         .buttonStyle(.pressable)
     }
 
-    /// 点色块：主色换该色（对比度修正），渐变终点与按钮自动协调
+    /// 点色块：只改当前选中的组件，选什么就是什么
     private func pickSwatch(_ hex: String) {
         withAnimation(Design.fade) {
-            let base = Color(hex: hex).correctedForWhiteText()
-            theme.brandHex = base.hexString
+            theme[keyPath: target.keyPath] = hex
+            theme.markCustom()
+        }
+    }
+
+    /// 智能协调：仅用户主动点时，按主色配渐变终点/按钮/辅色
+    private func coordinateWholeSet() {
+        withAnimation(Design.fade) {
+            let base = Color(hex: theme.brandHex)
             theme.heroEndHex = base.coordinatedGradientEnd().hexString
-            theme.buttonHex = base.hexString
+            theme.buttonHex = theme.brandHex
+            theme.accentHex = base.hueShifted(0.08).lightened(0.10).hexString
             theme.markCustom()
         }
     }
 
     // MARK: - 组件颜色行
 
-    private enum ColorRole {
-        case brand, heroEnd, button, accent
+    private enum ColorRole: String, CaseIterable, Identifiable {
+        case brand = "主色"
+        case heroEnd = "渐变终点"
+        case button = "按钮"
+        case accent = "辅色"
+        var id: String { rawValue }
+        var keyPath: ReferenceWritableKeyPath<ThemeSettings, String> {
+            switch self {
+            case .brand: return \.brandHex
+            case .heroEnd: return \.heroEndHex
+            case .button: return \.buttonHex
+            case .accent: return \.accentHex
+            }
+        }
+    }
+
+    // MARK: - 无级色轮（色相环 + 饱和度/明度色板，拖动实时生效）
+
+    private var targetChips: some View {
+        HStack(spacing: 8) {
+            ForEach(ColorRole.allCases) { role in
+                Chip(title: role.rawValue, selected: target == role,
+                     dotColor: Color(hex: theme[keyPath: role.keyPath])) {
+                    withAnimation(Design.press) { target = role }
+                }
+            }
+            Spacer()
+        }
+    }
+
+    private var currentHSB: (h: Double, s: Double, b: Double) {
+        Color(hex: theme[keyPath: target.keyPath]).hsb
+    }
+
+    private func setTargetColor(h: Double, s: Double, b: Double) {
+        let color = Color(hue: h, saturation: s, brightness: b)
+        theme[keyPath: target.keyPath] = color.hexString
+        theme.markCustom()
+    }
+
+    private var colorWheel: some View {
+        let hsb = currentHSB
+        let diameter: CGFloat = 252
+        let ringWidth: CGFloat = 32
+        let radius = diameter / 2 - ringWidth / 2
+        return ZStack {
+            // 色相环：Canvas 逐段画弧，角度与旋钮同一套数学，不错位
+            Canvas { context, size in
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                let segments = 72
+                for i in 0..<segments {
+                    let start = Angle(degrees: Double(i) / Double(segments) * 360)
+                    let end = Angle(degrees: Double(i + 1) / Double(segments) * 360 + 1)
+                    var path = Path()
+                    path.addArc(center: center, radius: radius,
+                                startAngle: start, endAngle: end,
+                                clockwise: false)
+                    context.stroke(path,
+                                   with: .color(Color(hue: Double(i) / Double(segments),
+                                                      saturation: 1, brightness: 1)),
+                                   lineWidth: ringWidth)
+                }
+            }
+            .frame(width: diameter, height: diameter)
+            .contentShape(Circle())
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let dx = value.location.x - diameter / 2
+                        let dy = value.location.y - diameter / 2
+                        var angle = atan2(dy, dx) / (2 * .pi)
+                        if angle < 0 { angle += 1 }
+                        setTargetColor(h: angle, s: max(hsb.s, 0.55),
+                                       b: max(hsb.b, 0.55))
+                    }
+            )
+            // 环上旋钮
+            Circle()
+                .fill(Color(hue: hsb.h, saturation: 1, brightness: 1))
+                .frame(width: 30, height: 30)
+                .overlay(Circle().strokeBorder(.white, lineWidth: 3))
+                .shadow(color: .black.opacity(0.30), radius: 5, y: 2)
+                .offset(x: radius * cos(hsb.h * 2 * .pi),
+                        y: radius * sin(hsb.h * 2 * .pi))
+                .allowsHitTesting(false)
+            // 中间饱和度/明度色板：横向饱和度，纵向明度
+            svPad(hsb: hsb)
+                .frame(width: 148, height: 148)
+        }
+        .frame(width: diameter, height: diameter)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func svPad(hsb: (h: Double, s: Double, b: Double)) -> some View {
+        GeometryReader { geo in
+            ZStack {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(LinearGradient(
+                        colors: [.white,
+                                 Color(hue: hsb.h, saturation: 1, brightness: 1)],
+                        startPoint: .leading, endPoint: .trailing))
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(LinearGradient(colors: [.clear, .black],
+                                         startPoint: .top, endPoint: .bottom))
+                Circle()
+                    .fill(Color(hue: hsb.h, saturation: hsb.s, brightness: hsb.b))
+                    .frame(width: 26, height: 26)
+                    .overlay(Circle().strokeBorder(.white, lineWidth: 3))
+                    .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
+                    .position(x: hsb.s * geo.size.width,
+                              y: (1 - hsb.b) * geo.size.height)
+                    .allowsHitTesting(false)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(.white.opacity(0.45), lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let s = min(max(value.location.x / geo.size.width, 0), 1)
+                        let b = 1 - min(max(value.location.y / geo.size.height, 0), 1)
+                        setTargetColor(h: hsb.h, s: s, b: b)
+                    }
+            )
+        }
     }
 
     private func colorRow(_ title: String,
@@ -413,21 +594,23 @@ struct PersonalizeView: View {
         let binding = Binding<Color>(
             get: { Color(hex: theme[keyPath: keyPath]) },
             set: { newColor in
-                switch role {
-                case .brand:
-                    let base = newColor.correctedForWhiteText()
-                    theme.brandHex = base.hexString
-                    theme.heroEndHex = base.coordinatedGradientEnd().hexString
-                case .heroEnd, .button:
-                    theme[keyPath: keyPath] =
-                        newColor.correctedForWhiteText().hexString
-                case .accent:
-                    theme[keyPath: keyPath] = newColor.hexString
-                }
+                // 完全自由选：选什么就是什么，不自动改其他组件
+                theme[keyPath: keyPath] = newColor.hexString
                 theme.markCustom()
             }
         )
         return HStack(spacing: 12) {
+            Button {
+                withAnimation(Design.press) { target = role }
+            } label: {
+                Image(systemName: target == role
+                      ? "largecircle.fill.circle" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(target == role ? Design.brand : Color.secondary)
+                    .frame(width: 34, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.pressable)
             Circle()
                 .fill(Design.gradient(for: Color(hex: theme[keyPath: keyPath])))
                 .frame(width: 30, height: 30)
@@ -436,6 +619,7 @@ struct PersonalizeView: View {
                         radius: 5, y: 2)
             ColorPicker(title, selection: binding, supportsOpacity: false)
         }
+        .padding(.vertical, 6)
     }
 
     private func sliderRow(_ title: String, value: Binding<Double>,

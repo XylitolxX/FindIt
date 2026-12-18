@@ -5,6 +5,7 @@ import SwiftUI
 /// 无 Key 时退回本地关键词匹配并提示填 Key。
 struct AssistantView: View {
     @EnvironmentObject var store: Store
+    @ObservedObject private var theme = ThemeSettings.shared
     /// 语音入口问句直达：打开就自动提问
     var initialQuestion: String = ""
     /// 悬浮球长按/摇一摇/唤醒词呼出：打开就开始听

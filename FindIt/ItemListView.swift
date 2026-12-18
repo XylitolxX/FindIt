@@ -3,6 +3,7 @@ import UIKit
 
 struct ItemListView: View {
     @EnvironmentObject var store: Store
+    @ObservedObject private var theme = ThemeSettings.shared
 
     @State private var query = ""
     @State private var sort: ItemSort = .recent

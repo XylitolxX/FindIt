@@ -13,6 +13,7 @@ enum AssistantBallConfig {
 /// 全局悬浮助手球：液态玻璃，可拖动贴边并记住位置，半透明不挡内容。
 /// 点击呼出助手浮层；长按直接说话（打开浮层自动开始听）。
 struct AssistantBall: View {
+    @ObservedObject private var theme = ThemeSettings.shared
     let onTap: () -> Void
     let onLongPress: () -> Void
 

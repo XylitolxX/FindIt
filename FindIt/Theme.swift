@@ -96,8 +96,16 @@ extension ButtonStyle where Self == PressableButtonStyle {
 
 /// 主按钮：品牌渐变胶囊 + 柔和投影（替代扁平纯色条）
 struct BrandPrimaryButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
+        BrandPrimaryLabel(configuration: configuration)
+    }
+}
+
+private struct BrandPrimaryLabel: View {
+    @ObservedObject private var theme = ThemeSettings.shared
+    @Environment(\.isEnabled) private var isEnabled
+    let configuration: ButtonStyleConfiguration
+    var body: some View {
         configuration.label
             .font(.headline)
             .foregroundStyle(.white)
@@ -168,6 +176,7 @@ extension View {
 }
 
 struct PageGlow: ViewModifier {
+    @ObservedObject private var theme = ThemeSettings.shared
     @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
         content.background {
@@ -213,6 +222,7 @@ struct SoftAppear: ViewModifier {
 }
 
 struct Chip: View {
+    @ObservedObject private var theme = ThemeSettings.shared
     let title: String
     let selected: Bool
     var dotColor: Color?
@@ -277,6 +287,7 @@ extension View {
 }
 
 struct GlassCard: ViewModifier {
+    @ObservedObject private var theme = ThemeSettings.shared
     @Environment(\.colorScheme) private var scheme
     let corner: CGFloat
     var tint: Color?
@@ -505,6 +516,16 @@ extension Color {
                       Int((r * 255).rounded()),
                       Int((g * 255).rounded()),
                       Int((b * 255).rounded()))
+    }
+
+    /// HSB 分量（色轮无级选色用）
+    var hsb: (h: Double, s: Double, b: Double) {
+        var h: CGFloat = 0
+        var s: CGFloat = 0
+        var v: CGFloat = 0
+        var a: CGFloat = 0
+        UIColor(self).getHue(&h, saturation: &s, brightness: &v, alpha: &a)
+        return (Double(h), Double(s), Double(v))
     }
 
     func lightened(_ amount: Double) -> Color {

@@ -4,6 +4,7 @@ import SwiftUI
 /// 扫码 / 批量 / 智能整理 / 分类主菜单 / 位置标签 / 搬家导出，一屏看全，一步直达。
 struct OrganizeView: View {
     @EnvironmentObject var store: Store
+    @ObservedObject private var theme = ThemeSettings.shared
     @State private var showingScan = false
     @State private var showingBatch = false
     @State private var newLocation = ""
