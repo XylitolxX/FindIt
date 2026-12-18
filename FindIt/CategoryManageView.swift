@@ -329,12 +329,6 @@ struct CategoryBrowseView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("分类")
         .navigationBarTitleDisplayMode(.inline)
-        .overlay {
-            if store.items.isEmpty {
-                ContentUnavailableView("还没记东西", systemImage: "shippingbox",
-                                       description: Text("记了东西后，这里按大类、子类一层层找。"))
-            }
-        }
     }
 }
 
@@ -415,6 +409,23 @@ struct CategoryItemsView: View {
     }
 
     var body: some View {
+        Group {
+            if items.isEmpty {
+                ContentUnavailableView(
+                    query.isEmpty ? "这个分类还没记东西" : "没搜到",
+                    systemImage: category.map { Categories.icon(for: $0) } ?? "shippingbox",
+                    description: Text(query.isEmpty ? "记东西时选这个分类，就会出现在这里。" : "换个词再试。"))
+            } else {
+                itemList
+            }
+        }
+        .searchable(text: $query, prompt: "在\(category ?? "全部")里搜")
+        .navigationTitle(category ?? "全部物品")
+        .navigationBarTitleDisplayMode(.inline)
+        .animation(Design.fade, value: items.map(\.id))
+    }
+
+    private var itemList: some View {
         List {
             Section {
                 Toggle("只看在原位的", isOn: $onlyInPlace)
@@ -432,18 +443,6 @@ struct CategoryItemsView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .searchable(text: $query, prompt: "在\(category ?? "全部")里搜")
-        .navigationTitle(category ?? "全部物品")
-        .navigationBarTitleDisplayMode(.inline)
-        .overlay {
-            if items.isEmpty {
-                ContentUnavailableView(
-                    query.isEmpty ? "这个分类还没记东西" : "没搜到",
-                    systemImage: category.map { Categories.icon(for: $0) } ?? "shippingbox",
-                    description: Text(query.isEmpty ? "记东西时选这个分类，就会出现在这里。" : "换个词再试。"))
-            }
-        }
-        .animation(Design.fade, value: items.map(\.id))
     }
 }
 
