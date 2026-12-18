@@ -8,6 +8,9 @@ struct PersonalizeView: View {
     @Environment(\.colorScheme) private var scheme
     /// 调色盘当前编辑的组件颜色，完全由用户自由选
     @State private var target: ColorRole = .brand
+    /// 拖动中指示点放大，跟手更明显
+    @State private var paletteDragging = false
+    @State private var hueDragging = false
 
     /// 调色盘预设色板
     private let swatches: [String] = [
@@ -539,6 +542,8 @@ struct PersonalizeView: View {
                     Circle().strokeBorder(.white.opacity(0.65), lineWidth: 1)
                         .frame(width: 24, height: 24)
                 }
+                .scaleEffect(paletteDragging ? 1.18 : 1)
+                .animation(Design.press, value: paletteDragging)
                 .position(x: min(max(hsb.s * geo.size.width, 18),
                                  geo.size.width - 18),
                           y: min(max((1 - hsb.b) * geo.size.height, 18),
@@ -558,8 +563,10 @@ struct PersonalizeView: View {
                     .onChanged { value in
                         let s = min(max(value.location.x / geo.size.width, 0), 1)
                         let b = 1 - min(max(value.location.y / geo.size.height, 0), 1)
+                        paletteDragging = true
                         setTargetColor(h: hsb.h, s: s, b: b)
                     }
+                    .onEnded { _ in paletteDragging = false }
             )
         }
     }
@@ -589,6 +596,8 @@ struct PersonalizeView: View {
                     Circle().strokeBorder(.white.opacity(0.65), lineWidth: 1)
                         .frame(width: 26, height: 26)
                 }
+                .scaleEffect(hueDragging ? 1.18 : 1)
+                .animation(Design.press, value: hueDragging)
                 .position(x: min(max(hsb.h * geo.size.width, 19),
                                  geo.size.width - 19),
                           y: geo.size.height / 2)
@@ -606,9 +615,10 @@ struct PersonalizeView: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
                         let h = min(max(value.location.x / geo.size.width, 0), 1)
-                        setTargetColor(h: h, s: max(hsb.s, 0.55),
-                                       b: max(hsb.b, 0.55))
+                        hueDragging = true
+                        setTargetColor(h: h, s: hsb.s, b: hsb.b)
                     }
+                    .onEnded { _ in hueDragging = false }
             )
         }
     }
