@@ -1134,6 +1134,61 @@ struct ScenePickerView: View {
 }
 
 
+/// 场景库：预览全部场景拟物，点任意场景开门沉浸、点容器弹出，
+/// 不依赖已有物品。主页不摆假房间，体验入口放这里。
+struct SceneLibraryView: View {
+    @EnvironmentObject var store: Store
+    @State private var preview: RoomGroup?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("点任意场景，开门进去看看；里面的抽屉柜子也能点开。记了东西后，你的房间会自动长成这样。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                ForEach(RoomArt.sceneGroups, id: \.group) { group in
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(group.group)
+                            .font(.title3.weight(.bold))
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
+                                            GridItem(.flexible(), spacing: 12)],
+                                  spacing: 12) {
+                            ForEach(group.scenes, id: \.art) { scene in
+                                Button {
+                                    preview = RoomGroup(
+                                        room: scene.name,
+                                        items: store.items.filter { $0.room == scene.name })
+                                } label: {
+                                    ZStack(alignment: .bottomLeading) {
+                                        RoomArtImage(name: scene.art)
+                                            .frame(height: 150)
+                                            .clipped()
+                                        Text(scene.name)
+                                            .font(.headline.weight(.bold))
+                                            .foregroundStyle(.white)
+                                            .shadow(color: .black.opacity(0.45), radius: 6, y: 1)
+                                            .padding(10)
+                                    }
+                                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                }
+                                .buttonStyle(.pressable)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(16)
+            .padding(.bottom, 30)
+        }
+        .pageGlow()
+        .navigationTitle("场景库")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $preview) { group in
+            RoomSceneView(group: group) {}
+        }
+    }
+}
+
 /// 房间沉浸式场景陈列：拟物景观放大为场景头图，家具容器拟物陈列，
 /// 物品照片卡在场景中陈列，渐进渐出灵动转场。不是普通列表页。
 struct RoomSceneView: View {
@@ -1146,6 +1201,10 @@ struct RoomSceneView: View {
     @State private var doorOpen = false
 
     private var containers: [(name: String, items: [Item])] {
+        // 场景库预览（还没记东西）：给可点的容器体验弹出，不依赖已有物品
+        if group.items.isEmpty {
+            return [("抽屉", []), ("柜子", []), ("储物箱", [])]
+        }
         var map: [String: [Item]] = [:]
         var order: [String] = []
         for item in group.items {
@@ -1183,7 +1242,9 @@ struct RoomSceneView: View {
                             Text(group.room)
                                 .font(.system(size: 44, weight: .bold, design: .rounded))
                                 .foregroundStyle(.primary)
-                            Text("\(group.items.count) 件物品 · \(containers.count) 个收纳位置")
+                            Text(group.items.isEmpty
+                                 ? "场景预览 · 点下面的抽屉柜子试试"
+                                 : "\(group.items.count) 件物品 · \(containers.count) 个收纳位置")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.secondary)
                         }
@@ -1271,6 +1332,7 @@ struct RoomSceneView: View {
                         .offset(y: appeared ? 0 : 26)
                         .animation(Design.fade.delay(0.08 + Double(index) * 0.07), value: appeared)
                     }
+                    if !group.items.isEmpty {
                     Button {
                         onFilter()
                         dismiss()
@@ -1280,6 +1342,7 @@ struct RoomSceneView: View {
                             .padding(.vertical, 14)
                     }
                     .buttonStyle(.brandPrimary)
+                    }
                 }
                 .padding(16)
                 .padding(.bottom, 30)
@@ -1374,7 +1437,7 @@ struct ContainerPopupView: View {
                     VStack(spacing: 6) {
                         Text(name)
                             .font(.system(size: 32, weight: .bold, design: .rounded))
-                        Text("里面有 \(items.count) 件")
+                        Text(items.isEmpty ? "记了东西放这里，就会陈列出来" : "里面有 \(items.count) 件")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
                     }

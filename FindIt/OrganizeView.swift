@@ -108,6 +108,12 @@ struct OrganizeView: View {
                 toolLabel("分类主菜单", "square.grid.2x2.fill", "按大类一层层找", .blue)
             }
             .buttonStyle(.pressable)
+            NavigationLink {
+                SceneLibraryView()
+            } label: {
+                toolLabel("场景库", "house.fill", "预览全部场景，点开开门沉浸", .green)
+            }
+            .buttonStyle(.pressable)
             }
         }
         .softAppear(delay: 0.05)
@@ -231,14 +237,21 @@ struct OrganizeView: View {
             }
             HStack(spacing: 10) {
                 TextField("添加常用位置，比如：储物间>货架", text: $newLocation)
+                    .lineLimit(1)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity)
                     .glassCard(corner: 12)
-                Button("添加") {
+                Button {
                     store.addManualLocation(newLocation)
                     newLocation = ""
+                } label: {
+                    Text("添加")
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 11)
                 }
                 .buttonStyle(.brandPrimary)
+                .fixedSize()
                 .disabled(newLocation.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
