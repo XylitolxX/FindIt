@@ -20,7 +20,7 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         ITSAppUsesNonExemptEncryption: false
-        NSCameraUsageDescription: 拍下物品放置的位置，方便以后找回。
+        NSCameraUsageDescription: 拍下物品放置的位置，方便以后找回；用雷达扫描房间时生成真实布局和陈列。
         NSPhotoLibraryUsageDescription: 从相册选择物品位置的照片或视频。
         NSMicrophoneUsageDescription: 录制物品位置视频时记录声音，或语音记录时听你说话。
         NSSpeechRecognitionUsageDescription: 把你说的话转成文字，自动填物品名和位置。
