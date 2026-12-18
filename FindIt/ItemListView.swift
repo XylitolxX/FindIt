@@ -727,6 +727,8 @@ struct RoomLandscapeCard: View {
     let mirrored: Bool
     let selected: Bool
     let action: () -> Void
+    @State private var showingScenePicker = false
+    @State private var artVersion = 0
 
     private var tint: Color {
         let palette: [Color] = [Design.brand, .teal, .indigo, .orange,
@@ -752,6 +754,20 @@ struct RoomLandscapeCard: View {
                     .strokeBorder(selected ? Design.buttonColor : Color.white.opacity(0.35),
                                   lineWidth: selected ? 2.5 : 0.5)
             )
+            .overlay(alignment: .topTrailing) {
+                Button {
+                    showingScenePicker = true
+                } label: {
+                    Label("换场景", systemImage: "photo.on.rectangle.angled")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(.black.opacity(0.35), in: Capsule())
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.4), lineWidth: 0.5))
+                }
+                .padding(14)
+            }
             .shadow(color: tint.opacity(scheme == .dark ? 0.35 : 0.22),
                     radius: 16, y: 8)
             .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -759,11 +775,16 @@ struct RoomLandscapeCard: View {
         .buttonStyle(.pressable)
         .softAppear()
         .accessibilityLabel("\(group.room)，\(group.items.count) 件")
+        .sheet(isPresented: $showingScenePicker) {
+            ScenePickerView(room: group.room) {
+                artVersion += 1
+            }
+        }
     }
 
     private var background: some View {
         ZStack {
-            RoomArtImage(name: RoomArt.name(for: group.room))
+            RoomArtImage(name: RoomArt.name(for: group.room)).id(artVersion)
             LinearGradient(
                 colors: [.clear, .black.opacity(0.42)],
                 startPoint: .center, endPoint: .bottom)
@@ -848,17 +869,60 @@ struct RoomLandscapeCard: View {
 }
 
 
-/// 拟物微缩房间景观素材（黏土岛台风），按房间名匹配
+/// 拟物微缩房间景观素材（黏土岛台风），按房间名自动匹配专属场景，
+/// 自定义房间可在房间卡上手动换场景（本地保存）。
 enum RoomArt {
+    /// 场景按家庭空间分类组织，分类下选具体场景
+    static let sceneGroups: [(group: String, scenes: [(name: String, art: String)])] = [
+        ("起居", [("客厅", "room-living"), ("玄关", "room-entryway"),
+                  ("阳台", "room-balcony")]),
+        ("睡眠", [("卧室", "room-bedroom"), ("儿童房", "room-kids"),
+                  ("衣帽间", "room-closet")]),
+        ("厨卫", [("厨房", "room-kitchen"), ("卫生间", "room-bathroom")]),
+        ("收纳", [("储物间", "room-storage"), ("地下室", "room-basement"),
+                  ("阁楼", "room-attic")]),
+        ("工作学习", [("书房", "room-study"), ("办公室", "room-office")]),
+        ("户外车库", [("车库", "room-garage"), ("花园", "room-garden"),
+                      ("健身房", "room-gym")]),
+    ]
+    static var scenes: [(name: String, art: String)] {
+        sceneGroups.flatMap { $0.scenes }
+    }
+
+    private static let overrideKey = "roomArtOverrides"
+
+    static func override(for room: String) -> String? {
+        let dict = UserDefaults.standard.dictionary(forKey: overrideKey) as? [String: String]
+        return dict?[room]
+    }
+
+    static func setOverride(_ art: String?, for room: String) {
+        var dict = UserDefaults.standard.dictionary(forKey: overrideKey) as? [String: String] ?? [:]
+        if let art { dict[room] = art } else { dict.removeValue(forKey: room) }
+        UserDefaults.standard.set(dict, forKey: overrideKey)
+    }
+
     static func name(for room: String) -> String {
-        if room.contains("书") || room.contains("办公") || room.contains("学习") {
-            return "room-study"
-        }
-        if room.contains("卧") || room.contains("衣帽") {
-            return "room-bedroom"
-        }
-        if room.contains("厨") || room.contains("餐") {
-            return "room-kitchen"
+        if let custom = override(for: room) { return custom }
+        let rules: [([String], String)] = [
+            (["书", "学习"], "room-study"),
+            (["卧", "睡"], "room-bedroom"),
+            (["厨", "餐"], "room-kitchen"),
+            (["卫", "浴", "洗手", "厕"], "room-bathroom"),
+            (["阳台", "露台"], "room-balcony"),
+            (["储物", "杂物", "仓库"], "room-storage"),
+            (["车库", "停车"], "room-garage"),
+            (["办公", "工位", "公司"], "room-office"),
+            (["玄关", "门口", "鞋柜"], "room-entryway"),
+            (["儿童", "宝宝", "孩子"], "room-kids"),
+            (["衣帽", "衣柜"], "room-closet"),
+            (["地下"], "room-basement"),
+            (["阁楼", "顶楼"], "room-attic"),
+            (["健身", "运动"], "room-gym"),
+            (["花园", "庭院", "院子"], "room-garden"),
+        ]
+        for (keys, art) in rules where keys.contains(where: { room.contains($0) }) {
+            return art
         }
         return "room-living"
     }
@@ -960,6 +1024,87 @@ struct DioramaPreviewCard: View {
             }
         }
         .frame(width: 158, height: 158)
+    }
+}
+
+
+/// 手动选场景：16 个拟物微缩景观缩略图网格
+struct ScenePickerView: View {
+    @Environment(\.dismiss) private var dismiss
+    let room: String
+    let onChange: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    ForEach(RoomArt.sceneGroups, id: \.group) { group in
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(group.group)
+                                .font(.title3.weight(.bold))
+                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
+                                                GridItem(.flexible(), spacing: 12)],
+                                      spacing: 12) {
+                                ForEach(group.scenes, id: \.art) { scene in
+                                    sceneTile(scene)
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(16)
+                Button("恢复自动匹配") {
+                    RoomArt.setOverride(nil, for: room)
+                    onChange()
+                    dismiss()
+                }
+                .font(.subheadline.weight(.semibold))
+                .padding(.bottom, 24)
+            }
+            .navigationTitle("「\(room)」的场景")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.large])
+    }
+
+    private func sceneTile(_ scene: (name: String, art: String)) -> some View {
+        Button {
+            RoomArt.setOverride(scene.art, for: room)
+            onChange()
+            dismiss()
+        } label: {
+            ZStack(alignment: .bottomLeading) {
+                RoomArtImage(name: scene.art)
+                    .frame(height: 150)
+                    .clipped()
+                Text(scene.name)
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.4), radius: 6, y: 1)
+                    .padding(10)
+                if RoomArt.name(for: room) == scene.art {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(.white, Design.buttonColor)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity,
+                               alignment: .topTrailing)
+                        .padding(8)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(
+                        RoomArt.name(for: room) == scene.art
+                            ? Design.buttonColor : Color.white.opacity(0.3),
+                        lineWidth: RoomArt.name(for: room) == scene.art ? 2.5 : 0.5))
+        }
+        .buttonStyle(.pressable)
     }
 }
 
