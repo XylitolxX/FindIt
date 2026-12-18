@@ -8,8 +8,7 @@ enum Design {
     static var corner: CGFloat { CGFloat(ThemeSettings.shared.cardCorner) }
     static let smallCorner: CGFloat = 14
     static let pagePadding: CGFloat = 16
-    static let fade = Animation.spring(response: 0.58, dampingFraction: 0.86)
-    static let morph = Animation.spring(response: 0.5, dampingFraction: 0.62)
+    static let fade = Animation.spring(response: 0.55, dampingFraction: 0.88)
     static let press = Animation.spring(response: 0.32, dampingFraction: 0.72)
     /// 液态玻璃形变：低阻尼弹性，像视频里胶囊拉伸/合并/分裂
     static let liquid = Animation.spring(response: 0.52, dampingFraction: 0.58)
@@ -88,13 +87,9 @@ extension Categories {
 struct PressableButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(x: configuration.isPressed ? 1.03 : 1,
-                         y: configuration.isPressed ? 0.92 : 1,
-                         anchor: .bottom)
-            .brightness(configuration.isPressed ? 0.06 : 0)
-            .saturation(configuration.isPressed ? 1.12 : 1)
-            .opacity(configuration.isPressed ? 0.96 : 1)
-            .animation(.spring(response: 0.38, dampingFraction: 0.58),
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .opacity(configuration.isPressed ? 0.9 : 1)
+            .animation(.spring(response: 0.32, dampingFraction: 0.62),
                        value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, pressed in
                 if pressed {
