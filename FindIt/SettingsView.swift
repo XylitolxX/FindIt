@@ -21,31 +21,6 @@ struct SettingsView: View {
                         .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
                         .listRowBackground(Color.clear)
                 }
-                if apiKey.trimmingCharacters(in: .whitespaces).isEmpty {
-                    Section {
-                        NavigationLink {
-                            AISettingsView()
-                        } label: {
-                            HStack(spacing: 12) {
-                                IconTile(systemImage: "sparkles", size: 42, color: .purple)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("先填 AI Key")
-                                        .font(.body.weight(.semibold))
-                                        .foregroundStyle(.primary)
-                                    Text("拍照识别、语音记录找物才能用，填一次就行")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .padding(.vertical, 6)
-                        }
-                        .listRowBackground(Design.brand.opacity(0.10))
-                    }
-                }
                 Section {
                     categoryLink(icon: "paintpalette.fill", color: Design.brand,
                                  title: "外观与个性化",
@@ -163,7 +138,7 @@ struct SettingsView: View {
 
     private var profileSubtitle: String {
         if profile.hasProfile {
-            return "已记 \(store.items.count) 件 · \(aiSummary)"
+            return "已记 \(store.items.count) 件"
         }
         return "点头像设置名字 · 已记 \(store.items.count) 件"
     }

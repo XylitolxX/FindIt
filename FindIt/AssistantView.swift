@@ -115,7 +115,7 @@ struct AssistantView: View {
             }
             Text(AIConfig.isConfigured
                  ? "问我东西在哪、借给谁了、哪类东西都在哪，我照着你的记录回答，位置直接给你，卡片点开看详情。"
-                 : "还没填 AI Key，我先用本地关键词帮你找；去「我的」填了 Key，就能像聊天一样问我。")
+                 : "问我东西在哪，我照着你的记录回答，位置直接给你，卡片点开看详情。")
                 .font(.subheadline)
                 .foregroundStyle(.white.opacity(0.92))
             FlowChips(prompts: quickPrompts) { prompt in
@@ -368,7 +368,7 @@ struct AssistantView: View {
                 : (item.location.isEmpty ? "还没记位置" : "在 \(item.location)")
             return Message(
                 isUser: false,
-                text: "「\(item.name)」\(whereText)。\(ranked.count > 1 ? "相关的还有下面这些，点卡片看详情。" : "")\n（填了 AI Key 后能像聊天一样追问。）",
+                text: "「\(item.name)」\(whereText)。\(ranked.count > 1 ? "相关的还有下面这些，点卡片看详情。" : "")",
                 itemIDs: ranked.map { $0.item.id })
         }
         let recent = store.items.sorted { $0.updatedAt > $1.updatedAt }.prefix(5)
@@ -376,7 +376,7 @@ struct AssistantView: View {
             isUser: false,
             text: recent.isEmpty
                 ? "你还没记过东西，先记几件我才能帮你找。"
-                : "记录里没找到这个，可能还没记过。下面是最近更新的几件，看看是不是你要找的；填了 AI Key 后我还能按意思帮你猜。",
+                : "记录里没找到这个，可能还没记过。下面是最近更新的几件，看看是不是你要找的。",
             itemIDs: recent.map(\.id))
     }
 }
