@@ -101,35 +101,23 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(profile.displayName)
                         .font(.title3.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                     Text(profileSubtitle)
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.88))
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(.tertiary)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .padding(18)
-        .background {
-            ZStack {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(Design.heroGradient)
-                Circle()
-                    .fill(Design.warm.opacity(0.30))
-                    .frame(width: 140, height: 140)
-                    .blur(radius: 38)
-                    .offset(x: 130, y: -60)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        }
-        .shadow(color: Design.brandDeep.opacity(0.35), radius: 16, y: 8)
+        .glassCard(corner: 24)
         .softAppear()
         .sheet(isPresented: $showingProfileEdit) {
             ProfileEditView()
