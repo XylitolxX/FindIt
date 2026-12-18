@@ -570,26 +570,19 @@ struct ItemListView: View {
         ScrollView {
             VStack(spacing: 18) {
                 heroCard
-                // 拟物景观预览：还没记东西也先有家的样子
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("你的家")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                // 空状态只留拟物氛围，不摆假房间卡；记了第一件，真实房间才出现
+                RoomArtImage(name: "room-living")
+                    .frame(height: 320)
+                    .clipped()
+                    .feathered()
+                    .accessibilityHidden(true)
+                VStack(spacing: 6) {
                     Text("记下第一件，这里就会按房间长出来")
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                    Text("拍下放哪，说一句就行")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                DioramaPreviewCard(room: "书房", art: "room-study",
-                                   samples: ["护照", "充电器"], mirrored: false) {
-                    showingPhotoAdd = true
-                }
-                DioramaPreviewCard(room: "卧室", art: "room-bedroom",
-                                   samples: ["钥匙", "耳机"], mirrored: true) {
-                    showingPhotoAdd = true
-                }
-                DioramaPreviewCard(room: "厨房", art: "room-kitchen",
-                                   samples: ["药品", "工具"], mirrored: false) {
-                    showingPhotoAdd = true
                 }
                 Button {
                     showingPhotoAdd = true
@@ -1059,100 +1052,6 @@ struct FeatherMask: ViewModifier {
 
 extension View {
     func feathered() -> some View { modifier(FeatherMask()) }
-}
-
-/// 空状态拟物预览卡：3D 微缩景观 + 倾斜照片卡占位，点按开始拍照记
-struct DioramaPreviewCard: View {
-    let room: String
-    let art: String
-    let samples: [String]
-    let mirrored: Bool
-    let action: () -> Void
-    @State private var pressed = false
-    @State private var tapCount = 0
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            RoomArtImage(name: art)
-                .frame(width: 300, height: 330)
-                .clipped()
-                .feathered()
-                .frame(maxWidth: .infinity,
-                       alignment: mirrored ? .leading : .trailing)
-            VStack(alignment: mirrored ? .trailing : .leading, spacing: 0) {
-                HStack(alignment: .top) {
-                    if mirrored { Spacer() }
-                    titleBlock
-                    if !mirrored { Spacer() }
-                }
-                Spacer(minLength: 0)
-                HStack(alignment: .bottom) {
-                    if mirrored { Spacer() }
-                    sampleStack
-                    if !mirrored { Spacer() }
-                }
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 10)
-        }
-        .frame(height: 360)
-        .scaleEffect(pressed ? 0.96 : 1)
-        .animation(.spring(response: 0.34, dampingFraction: 0.6), value: pressed)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            tapCount += 1
-            action()
-        }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in pressed = true }
-                .onEnded { _ in pressed = false }
-        )
-        .sensoryFeedback(.impact(weight: .medium), trigger: tapCount)
-        .softAppear()
-        .accessibilityLabel("\(room)，点按拍照记第一件")
-    }
-
-    private var titleBlock: some View {
-        VStack(alignment: mirrored ? .trailing : .leading, spacing: 6) {
-            Text(room)
-                .font(.system(size: 40, weight: .bold, design: .rounded))
-                .foregroundStyle(.primary)
-            Text("拍下放哪，说一句就行")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var sampleStack: some View {
-        ZStack {
-            ForEach(Array(samples.enumerated()), id: \.offset) { index, sample in
-                VStack(spacing: 0) {
-                    ZStack {
-                        Design.gradient(for: index == 0 ? .teal : .orange)
-                        Image(systemName: index == 0 ? "camera.fill" : "mic.fill")
-                            .font(.system(size: 30, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.92))
-                    }
-                    .frame(width: 92, height: 104)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    Text(sample)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .padding(.vertical, 5)
-                }
-                .frame(width: 92)
-                .padding(5)
-                .background(.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .shadow(color: .black.opacity(0.22), radius: 12, y: 6)
-                .rotationEffect(.degrees((index == 0 ? -7 : 6) * (mirrored ? -1 : 1)))
-                .offset(x: (index == 0 ? -30 : 28) * (mirrored ? -1 : 1),
-                        y: index == 0 ? 12 : -10)
-                .zIndex(Double(index))
-            }
-        }
-        .frame(width: 158, height: 158)
-    }
 }
 
 struct ScenePickerView: View {
