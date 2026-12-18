@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import PhotosUI
 
-/// 批量连拍记物：连拍/多选多张，每张生成一条草稿，AI 识别可选，确认后一次保存
+/// 批量连拍记录：连拍/多选多张，每张生成一条草稿，AI 识别可选，确认后一次保存
 struct BatchAddView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) var dismiss
@@ -35,7 +35,7 @@ struct BatchAddView: View {
                     draftList
                 }
             }
-            .navigationTitle("批量记物")
+            .navigationTitle("批量记录")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

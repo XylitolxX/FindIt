@@ -53,7 +53,7 @@ enum SpeechLanguage: String, CaseIterable, Identifiable {
     }
 }
 
-/// 系统 Speech 本地语音转文字，用于语音记物和语音搜索。
+/// 系统 Speech 本地语音转文字，用于语音记录和语音搜索。
 @MainActor
 final class SpeechRecognizer: ObservableObject {
     @Published var transcript = ""
@@ -77,7 +77,7 @@ final class SpeechRecognizer: ObservableObject {
             }
         }
         guard speechStatus == .authorized else {
-            errorMessage = "没有语音识别权限，请到系统设置里允许「记物」使用语音识别。"
+            errorMessage = "没有语音识别权限，请到系统设置里允许「FindIt」使用语音识别。"
             return
         }
         let micGranted = await withCheckedContinuation { continuation in
@@ -86,7 +86,7 @@ final class SpeechRecognizer: ObservableObject {
             }
         }
         guard micGranted else {
-            errorMessage = "没有麦克风权限，请到系统设置里允许「记物」使用麦克风。"
+            errorMessage = "没有麦克风权限，请到系统设置里允许「FindIt」使用麦克风。"
             return
         }
         guard let recognizer, recognizer.isAvailable else {

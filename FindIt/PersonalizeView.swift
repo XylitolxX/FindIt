@@ -259,7 +259,7 @@ struct PersonalizeView: View {
 
     private var dockThumbnail: some View {
         HStack(spacing: 0) {
-            dockItem("shippingbox.fill", "记物", selected: true)
+            dockItem("shippingbox.fill", "FindIt", selected: true)
             dockItem("sparkles", "助手", selected: false)
             dockItem("archivebox.fill", "收纳", selected: false)
             dockItem("person.crop.circle.fill", "我的", selected: false)

@@ -46,7 +46,7 @@ struct OrganizeView: View {
 
     private var summary: some View {
         HStack(spacing: 12) {
-            stat(value: "\(store.items.count)", label: "已记物品",
+            stat(value: "\(store.items.count)", label: "已记录物品",
                  icon: "shippingbox.fill", color: .blue)
             stat(value: "\(store.commonLocations.count)", label: "位置",
                  icon: "mappin.and.ellipse", color: .orange)

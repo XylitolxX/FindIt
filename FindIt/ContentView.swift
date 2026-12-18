@@ -28,7 +28,7 @@ struct ContentView: View {
             TabView(selection: $selectedTab) {
                 ItemListView()
                     .tabItem {
-                        Label("记物", systemImage: "shippingbox.fill")
+                        Label("FindIt", systemImage: "shippingbox.fill")
                     }
                     .tag(AppTab.items)
                 NavigationStack {
@@ -114,9 +114,10 @@ struct ContentView: View {
             }
         }
         .onChange(of: wakeSpeech.transcript) { _, text in
-            // 唤醒词「记物记物」：仅 App 前台、本地识别，默认关
+            // 唤醒词「FindIt FindIt」：仅 App 前台、本地识别，默认关
             guard wakeWordEnabled, !showingAssistant, !lock.isLocked else { return }
-            if text.contains("记物记物") || text.contains("记物 记物") {
+            let lowered = text.lowercased()
+            if lowered.contains("findit") || lowered.contains("find it") {
                 wakeSpeech.stop()
                 openAssistant(autoVoice: true)
             }

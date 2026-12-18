@@ -36,7 +36,7 @@ final class AppLock: ObservableObject {
     }
 
     func unlock() {
-        authenticate(reason: "解锁记物") { [weak self] ok in
+        authenticate(reason: "解锁 FindIt") { [weak self] ok in
             if ok { self?.isLocked = false }
         }
     }
@@ -61,7 +61,7 @@ struct LockScreenView: View {
     var body: some View {
         VStack(spacing: 18) {
             IconTile(systemImage: "lock.shield.fill", size: 84, color: .indigo)
-            Text("记物已锁定")
+            Text("FindIt 已锁定")
                 .font(.title3.weight(.semibold))
             Button {
                 lock.unlock()

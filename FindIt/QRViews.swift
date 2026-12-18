@@ -74,7 +74,7 @@ struct QRScannerView: View {
                     ContentUnavailableView(
                         "相机没开权限",
                         systemImage: "camera.fill",
-                        description: Text("到「设置 → 记物 → 相机」打开权限，才能扫二维码标签。"))
+                        description: Text("到「设置 → FindIt → 相机」打开权限，才能扫二维码标签。"))
                 } else {
                     ZStack {
                         QRScannerRepresentable { payload in
@@ -87,7 +87,7 @@ struct QRScannerView: View {
                         .ignoresSafeArea()
                         VStack {
                             Spacer()
-                            Text("对准收纳盒上的记物二维码")
+                            Text("对准收纳盒上的FindIt 二维码")
                                 .font(.headline)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 10)

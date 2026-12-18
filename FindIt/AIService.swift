@@ -405,7 +405,7 @@ extension AIService {
         let listData = try JSONSerialization.data(withJSONObject: list)
         let listText = String(data: listData, encoding: .utf8) ?? "[]"
         let system = """
-        你是记物 App 的找物助手。用户懒得自己翻，问你东西在哪，你基于下面的本地物品清单回答。\
+        你是 FindIt App 的找物助手。用户懒得自己翻，问你东西在哪，你基于下面的本地物品清单回答。\
         清单 JSON：\(listText)\
         规则：1) 找到就直接说位置（位置层级原样说清，如「卧室>衣柜>第二层抽屉」），借出/拿走的要说明借给谁、状态；\
         2) 问一类东西（如出国要带的）就把相关物品逐件列位置；3) 清单里没有的不要编造，明确说没记过，\

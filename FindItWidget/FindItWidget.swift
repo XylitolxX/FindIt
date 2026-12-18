@@ -1,7 +1,7 @@
 import WidgetKit
 import SwiftUI
 
-/// 桌面小组件：快速记物 / 扫码 / 批量，深链进 App。
+/// 桌面小组件：快速记录 / 扫码 / 批量，深链进 App。
 /// 不用 App Group（侧载签名常拿不到该 entitlement），小组件只做入口不读数据，
 /// 保证全能签签名安装不被小组件拖累。
 struct QuickEntry: TimelineEntry {
@@ -29,7 +29,7 @@ struct FindItWidgetView: View {
                     VStack(spacing: 8) {
                         Image(systemName: "mic.fill")
                             .font(.title)
-                        Text("语音找物记物")
+                        Text("语音助手")
                             .font(.headline)
                         Text("说话就行")
                             .font(.caption)
@@ -40,7 +40,7 @@ struct FindItWidgetView: View {
             default:
                 HStack(spacing: 12) {
                     widgetButton("语音", "mic.fill", "findit://voice")
-                    widgetButton("快速记物", "camera.fill", "findit://add")
+                    widgetButton("快速记录", "camera.fill", "findit://add")
                     widgetButton("扫码看盒", "qrcode.viewfinder", "findit://scan")
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -69,8 +69,8 @@ struct FindItWidget: Widget {
         StaticConfiguration(kind: kind, provider: QuickProvider()) { _ in
             FindItWidgetView()
         }
-        .configurationDisplayName("记物快速入口")
-        .description("语音找物记物、拍照记物、扫码看收纳盒。")
+        .configurationDisplayName("FindIt 快速入口")
+        .description("语音助手、拍照记录、扫码看收纳盒。")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

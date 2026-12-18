@@ -49,7 +49,7 @@ if let url = URL(string: text), url.scheme == "findit", url.host == "box" {
 let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
 return comps?.queryItems?.first(where: { $0.name == "location"})?.value
 }
-// 不是记物二维码就把内容本身当位置名
+// 不是FindIt 二维码就把内容本身当位置名
 return text.isEmpty ? nil : text
 }
 }
@@ -117,7 +117,7 @@ let stamp = Date().formatted(.dateTime.year().month().day().hour().minute())
 .replacingOccurrences(of: "/", with: "-")
 .replacingOccurrences(of: ":", with: "-")
 .replacingOccurrences(of: " ", with: "-")
-let dir = fm.temporaryDirectory.appendingPathComponent("记物清单-\(stamp)", isDirectory: true)
+let dir = fm.temporaryDirectory.appendingPathComponent("FindIt 清单-\(stamp)", isDirectory: true)
 let photoDir = dir.appendingPathComponent("照片", isDirectory: true)
 do {
 try fm.createDirectory(at: photoDir, withIntermediateDirectories: true)
@@ -128,7 +128,7 @@ return nil
 let sorted = store.items.sorted {
 ($0.location, $0.name) < ($1.location, $1.name)
 }
-var text = "记物清单（\(sorted.count) 件）导出于 \(Date().formatted(date:.abbreviated, time:.shortened))\n\n"
+var text = "FindIt 清单（\(sorted.count) 件）导出于 \(Date().formatted(date:.abbreviated, time:.shortened))\n\n"
 var csv = "物品,位置,分类,状态,借给谁,过期日期,购买日期,保修到期,备注,照片文件\n"
 for item in sorted {
 var photoNames: [String] = []
@@ -215,7 +215,7 @@ let attrs: [NSAttributedString.Key: Any] = [
 let titleSize = title.size(withAttributes: attrs)
 title.draw(at: CGPoint(x: (size.width - titleSize.width) / 2, y: 770),
 withAttributes: attrs)
-let sub = "记物 FindIt · 扫码看里面有什么" as NSString
+let sub = "FindIt · 扫码看里面有什么" as NSString
 let subAttrs: [NSAttributedString.Key: Any] = [
 .font: UIFont.systemFont(ofSize: 30),
 .foregroundColor: UIColor.gray
@@ -269,7 +269,7 @@ enum BackupService {
     @MainActor
     static func makeBackup(store: Store) -> URL? {
         let fm = FileManager.default
-        let dir = fm.temporaryDirectory.appendingPathComponent("记物备份", isDirectory: true)
+        let dir = fm.temporaryDirectory.appendingPathComponent("FindIt 备份", isDirectory: true)
         let mediaDir = dir.appendingPathComponent("Media", isDirectory: true)
         try? fm.removeItem(at: dir)
         do {

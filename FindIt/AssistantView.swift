@@ -158,7 +158,7 @@ struct AssistantView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     IconTile(systemImage: "sparkles", size: 26, color: .purple)
-                    Text("记物助手")
+                    Text("FindIt 助手")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }

@@ -30,7 +30,7 @@ struct SettingsView: View {
                                     Text("先填 AI Key")
                                         .font(.body.weight(.semibold))
                                         .foregroundStyle(.primary)
-                                    Text("拍照识别、语音记物找物才能用，填一次就行")
+                                    Text("拍照识别、语音记录找物才能用，填一次就行")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -124,7 +124,7 @@ struct SettingsView: View {
                 .background(.white.opacity(0.20),
                             in: RoundedRectangle(cornerRadius: 17, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
-                Text("记物 FindIt")
+                Text("FindIt")
                     .font(.title3.weight(.bold))
                     .foregroundStyle(.white)
                 Text("已记 \(store.items.count) 件 · \(aiSummary)")
@@ -289,7 +289,7 @@ struct AISettingsView: View {
             } header: {
                 Text("语音")
             } footer: {
-                Text("语音记物和语音搜索共用所选语言。吴语/上海话等方言系统不直接支持，带方言口语词时 AI 会按意思理解。")
+                Text("语音记录和语音搜索共用所选语言。吴语/上海话等方言系统不直接支持，带方言口语词时 AI 会按意思理解。")
             }
 
             Section {
@@ -298,7 +298,7 @@ struct AISettingsView: View {
                     settingRowLabel("iphone.radiowaves.left.and.right", .blue, "摇一摇呼出助手")
                 }
                 Toggle(isOn: $wakeWordEnabled) {
-                    settingRowLabel("waveform", .pink, "唤醒词「记物记物」")
+                    settingRowLabel("waveform", .pink, "唤醒词「FindIt FindIt」")
                 }
             } header: {
                 Text("悬浮助手")
@@ -449,8 +449,8 @@ struct DataSettingsView: View {
 
     var body: some View {
         List {
-            Section("我的记物") {
-                statRow("shippingbox.fill", .blue, "已记物品", "\(store.items.count) 件")
+            Section("我的物品") {
+                statRow("shippingbox.fill", .blue, "已记录物品", "\(store.items.count) 件")
                 statRow("photo.on.rectangle.angled", .purple, "照片和视频",
                         "\(store.totalMediaCount) 个")
                 statRow("internaldrive.fill", .gray, "占用空间", formattedBytes)
@@ -496,7 +496,7 @@ struct DataSettingsView: View {
                 if let count = BackupService.importBackup(from: url, store: store) {
                     alertMessage = "导入完成，共 \(count) 件。"
                 } else {
-                    alertMessage = "没找到 backup.json，请选记物导出的备份文件夹。"
+                    alertMessage = "没找到 backup.json，请选FindIt 导出的备份文件夹。"
                 }
             case .failure:
                 alertMessage = "导入取消或失败。"
@@ -579,7 +579,7 @@ struct AboutView: View {
                     IconTile(systemImage: "shippingbox.fill",
                              size: 52, color: Design.brand)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("记物 FindIt")
+                        Text("FindIt")
                             .font(.headline)
                         Text("东西放哪，一问便知")
                             .font(.caption)

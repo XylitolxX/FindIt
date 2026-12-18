@@ -82,7 +82,7 @@ struct ItemListView: View {
                     list
                 }
             }
-            .navigationTitle("记物")
+            .navigationTitle("FindIt")
             .navigationBarTitleDisplayMode(.large)
             .searchable(text: $query, prompt: "搜物品、位置，或说一句想找什么")
             .onChange(of: speech.transcript) { _, text in
@@ -295,7 +295,7 @@ struct ItemListView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                 } header: {
-                    SectionHeader(title: "最近记物")
+                    SectionHeader(title: "最近记录")
                         .padding(.horizontal, 4)
                         .textCase(nil)
                 }
@@ -430,9 +430,9 @@ struct ItemListView: View {
 
  
  
-    /// 意图判断：问句找物，陈述句记物；拿不准按找物（不会误存记录）
+    /// 意图判断：问句找物，陈述句记录；拿不准按找物（不会误存记录）
  
-    /// 陈述句记物：AI 拆名/位置/分类（无 Key 本地拆），存草稿打开确认页
+    /// 陈述句记录：AI 拆名/位置/分类（无 Key 本地拆），存草稿打开确认页
  
     /// 极速拍照记：拍完直接存草稿，AI 后台补名/位置，事后在草稿区确认
     private func quickCapture(_ image: UIImage) {

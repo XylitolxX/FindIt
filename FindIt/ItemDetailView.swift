@@ -35,7 +35,7 @@ struct ItemDetailView: View {
                 ContentUnavailableView("这件东西已经删了", systemImage: "trash")
             }
         }
-        .navigationTitle(item?.name ?? "记物")
+        .navigationTitle(item?.name ?? "FindIt")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if item != nil && !needsSensitiveUnlock {

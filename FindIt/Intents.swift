@@ -1,7 +1,7 @@
 import AppIntents
 import Foundation
 
-/// Siri / 快捷指令：语音记物
+/// Siri / 快捷指令：语音记录
 struct AddItemIntent: AppIntent {
     static var title: LocalizedStringResource = "记一件东西"
     static var description = IntentDescription("记下物品名字和放置位置，之后搜名字就能找回。")
@@ -43,7 +43,7 @@ struct FindItemIntent: AppIntent {
                     || $0.keywords.contains { $0.localizedCaseInsensitiveContains(query) }
             }
             guard let first = matches.first else {
-                return "没记过「\(query)」，打开记物拍一张记下来吧。"
+                return "没记过「\(query)」，打开 FindIt拍一张记下来吧。"
             }
             var text = "\(first.name)在\(first.location.isEmpty ? "未记位置" : first.location)"
             if first.status == .lentOut {
@@ -52,7 +52,7 @@ struct FindItemIntent: AppIntent {
                 text += "，不过现在被拿走了，不在原位"
             }
             if matches.count > 1 {
-                text += "。另外还有 \(matches.count - 1) 条相关记录，打开记物看照片确认。"
+                text += "。另外还有 \(matches.count - 1) 条相关记录，打开 FindIt看照片确认。"
             }
             return text + "。"
         }
@@ -60,9 +60,9 @@ struct FindItemIntent: AppIntent {
     }
 }
 
-/// 打开 App 直接进快速记物（小组件/快捷指令用）
+/// 打开 App 直接进快速记录（小组件/快捷指令用）
 struct OpenQuickAddIntent: AppIntent {
-    static var title: LocalizedStringResource = "快速记物"
+    static var title: LocalizedStringResource = "快速记录"
     static var openAppWhenRun: Bool = true
 
     func perform() async throws -> some IntentResult {
@@ -73,10 +73,10 @@ struct OpenQuickAddIntent: AppIntent {
     }
 }
 
-/// 打开 App 直接进语音：长按说话，问句找物、陈述句记物自动判断
+/// 打开 App 直接进语音：长按说话，问句找物、陈述句记录自动判断
 struct OpenVoiceIntent: AppIntent {
-    static var title: LocalizedStringResource = "语音找物记物"
-    static var description = IntentDescription("打开记物开始听你说话，问东西在哪就帮你找，说放在哪就帮你记。")
+    static var title: LocalizedStringResource = "语音助手"
+    static var description = IntentDescription("打开 FindIt开始听你说话，问东西在哪就帮你找，说放在哪就帮你记。")
     static var openAppWhenRun: Bool = true
 
     func perform() async throws -> some IntentResult {
@@ -114,15 +114,15 @@ struct FindItShortcuts: AppShortcutsProvider {
                 "跟\(.applicationName)说话找东西",
                 "用\(.applicationName)语音记东西"
             ],
-            shortTitle: "语音找物记物",
+            shortTitle: "语音助手",
             systemImageName: "mic.fill"
         )
         AppShortcut(
             intent: OpenQuickAddIntent(),
             phrases: [
-                "用\(.applicationName)快速记物"
+                "用\(.applicationName)快速记录"
             ],
-            shortTitle: "快速记物",
+            shortTitle: "快速记录",
             systemImageName: "camera.fill"
         )
     }

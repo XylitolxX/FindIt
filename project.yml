@@ -12,7 +12,7 @@ targets:
     info:
       path: FindIt/Info.plist
       properties:
-        CFBundleDisplayName: 记物
+        CFBundleDisplayName: FindIt
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIApplicationSceneManifest:
@@ -22,10 +22,10 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSCameraUsageDescription: 拍下物品放置的位置，方便以后找回。
         NSPhotoLibraryUsageDescription: 从相册选择物品位置的照片或视频。
-        NSMicrophoneUsageDescription: 录制物品位置视频时记录声音，或语音记物时听你说话。
+        NSMicrophoneUsageDescription: 录制物品位置视频时记录声音，或语音记录时听你说话。
         NSSpeechRecognitionUsageDescription: 把你说的话转成文字，自动填物品名和位置。
         NSPhotoLibraryAddUsageDescription: 把收纳盒二维码标签保存到相册，方便打印贴盒子上。
-        NSFaceIDUsageDescription: 用 Face ID 解锁记物，保护证件和贵重物品记录。
+        NSFaceIDUsageDescription: 用 Face ID 解锁 FindIt，保护证件和贵重物品记录。
         CFBundleURLTypes:
           - CFBundleURLName: com.xx.findit
             CFBundleURLSchemes:
@@ -50,7 +50,7 @@ targets:
     info:
       path: FindItWidget/Info.plist
       properties:
-        CFBundleDisplayName: 记物小组件
+        CFBundleDisplayName: FindIt
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
