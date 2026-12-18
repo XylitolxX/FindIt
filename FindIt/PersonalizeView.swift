@@ -6,7 +6,7 @@ import SwiftUI
 struct PersonalizeView: View {
     @ObservedObject private var theme = ThemeSettings.shared
     @Environment(\.colorScheme) private var scheme
-    /// 色轮当前编辑的组件颜色，完全由用户自由选
+    /// 调色盘当前编辑的组件颜色，完全由用户自由选
     @State private var target: ColorRole = .brand
 
     /// 调色盘预设色板
@@ -21,7 +21,7 @@ struct PersonalizeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 group("实时预览",
-                      footer: "当前主题：\(theme.presetName)。拖色轮时这里和主界面实时变色，深浅模式都适配，只存在这台手机里。") {
+                      footer: "当前主题：\(theme.presetName)。拖调色盘时这里和主界面实时变色，深浅模式都适配，只存在这台手机里。") {
                     homeThumbnail
                 }
                 group("预设主题") {
@@ -32,11 +32,11 @@ struct PersonalizeView: View {
                         }
                     }
                 }
-                group("无级色轮",
-                      footer: "先选要改的组件，再拖色轮和中间色板，选什么就是什么，不限制预设。智能协调只在你点的时候才帮你配整套，不会覆盖你的选择。") {
+                group("无级调色盘",
+                      footer: "先选要改的组件，再拖长方形色板和下面的色相条，选什么就是什么，不限制预设。智能协调只在你点的时候才帮你配整套，不会覆盖你的选择。") {
                     VStack(spacing: 16) {
                         targetChips
-                        colorWheel
+                        colorPalette
                         swatchRow
                         Button {
                             coordinateWholeSet()
@@ -404,12 +404,12 @@ struct PersonalizeView: View {
             pickSwatch(hex)
         } label: {
             ZStack {
-                Circle()
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
                     .fill(LinearGradient(colors: [color.lightened(0.16), color],
                                          startPoint: .topLeading,
                                          endPoint: .bottomTrailing))
                     .frame(width: 44, height: 44)
-                Circle()
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
                     .fill(LinearGradient(colors: [.white.opacity(0.38), .clear],
                                          startPoint: .top, endPoint: .center))
                     .frame(width: 44, height: 44)
@@ -421,18 +421,20 @@ struct PersonalizeView: View {
                 }
             }
             .overlay(
-                Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .strokeBorder(.white.opacity(0.55), lineWidth: 1)
             )
             .overlay(
-                Circle().strokeBorder(selected ? Design.brand : Color.clear,
-                                      lineWidth: 2.5)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(selected ? Design.brand : Color.clear,
+                                  lineWidth: 2.5)
                     .padding(-4)
             )
             .shadow(color: color.opacity(0.45), radius: 7, y: 3)
             .scaleEffect(selected ? 1.08 : 1)
             .animation(Design.press, value: selected)
             .frame(width: 54, height: 54)
-            .contentShape(Circle())
+            .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
         }
         .buttonStyle(.pressable)
     }
@@ -474,7 +476,7 @@ struct PersonalizeView: View {
         }
     }
 
-    // MARK: - 无级色轮（色相环 + 饱和度/明度色板，拖动实时生效）
+    // MARK: - 无级调色盘（长方形色域面 + 色相条，苹果式大圆角，拖动实时生效）
 
     private var targetChips: some View {
         HStack(spacing: 8) {
@@ -498,91 +500,114 @@ struct PersonalizeView: View {
         theme.markCustom()
     }
 
-    private var colorWheel: some View {
+    /// 长方形调色盘：上方色域面横向饱和度、纵向明度，下方色相条。
+    /// 四角苹果式大圆角（continuous squircle），玻璃描边 + 顶部高光。
+    private var colorPalette: some View {
         let hsb = currentHSB
-        let diameter: CGFloat = 252
-        let ringWidth: CGFloat = 32
-        let radius = diameter / 2 - ringWidth / 2
-        return ZStack {
-            // 色相环：Canvas 逐段画弧，角度与旋钮同一套数学，不错位
-            Canvas { context, size in
-                let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                let segments = 72
-                for i in 0..<segments {
-                    let start = Angle(degrees: Double(i) / Double(segments) * 360)
-                    let end = Angle(degrees: Double(i + 1) / Double(segments) * 360 + 1)
-                    var path = Path()
-                    path.addArc(center: center, radius: radius,
-                                startAngle: start, endAngle: end,
-                                clockwise: false)
-                    context.stroke(path,
-                                   with: .color(Color(hue: Double(i) / Double(segments),
-                                                      saturation: 1, brightness: 1)),
-                                   lineWidth: ringWidth)
-                }
-            }
-            .frame(width: diameter, height: diameter)
-            .contentShape(Circle())
-            .highPriorityGesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        let dx = value.location.x - diameter / 2
-                        let dy = value.location.y - diameter / 2
-                        var angle = atan2(dy, dx) / (2 * .pi)
-                        if angle < 0 { angle += 1 }
-                        setTargetColor(h: angle, s: max(hsb.s, 0.55),
-                                       b: max(hsb.b, 0.55))
-                    }
-            )
-            // 环上旋钮
-            Circle()
-                .fill(Color(hue: hsb.h, saturation: 1, brightness: 1))
-                .frame(width: 30, height: 30)
-                .overlay(Circle().strokeBorder(.white, lineWidth: 3))
-                .shadow(color: .black.opacity(0.30), radius: 5, y: 2)
-                .offset(x: radius * cos(hsb.h * 2 * .pi),
-                        y: radius * sin(hsb.h * 2 * .pi))
-                .allowsHitTesting(false)
-            // 中间饱和度/明度色板：横向饱和度，纵向明度
-            svPad(hsb: hsb)
-                .frame(width: 148, height: 148)
+        return VStack(spacing: 14) {
+            svField(hsb: hsb)
+                .frame(height: 232)
+            hueBar(hsb: hsb)
+                .frame(height: 38)
         }
-        .frame(width: diameter, height: diameter)
-        .frame(maxWidth: .infinity)
     }
 
-    private func svPad(hsb: (h: Double, s: Double, b: Double)) -> some View {
-        GeometryReader { geo in
+    private func svField(hsb: (h: Double, s: Double, b: Double)) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
+        return GeometryReader { geo in
             ZStack {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(LinearGradient(
-                        colors: [.white,
-                                 Color(hue: hsb.h, saturation: 1, brightness: 1)],
-                        startPoint: .leading, endPoint: .trailing))
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(LinearGradient(colors: [.clear, .black],
-                                         startPoint: .top, endPoint: .bottom))
-                Circle()
-                    .fill(Color(hue: hsb.h, saturation: hsb.s, brightness: hsb.b))
-                    .frame(width: 26, height: 26)
-                    .overlay(Circle().strokeBorder(.white, lineWidth: 3))
-                    .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
-                    .position(x: hsb.s * geo.size.width,
-                              y: (1 - hsb.b) * geo.size.height)
+                shape.fill(LinearGradient(
+                    colors: [.white,
+                             Color(hue: hsb.h, saturation: 1, brightness: 1)],
+                    startPoint: .leading, endPoint: .trailing))
+                shape.fill(LinearGradient(colors: [.clear, .black],
+                                          startPoint: .top, endPoint: .bottom))
+                // 顶部玻璃高光
+                shape.fill(LinearGradient(
+                    colors: [.white.opacity(0.22), .clear],
+                    startPoint: .top, endPoint: .center))
                     .allowsHitTesting(false)
+                // 拖动指示点：双层白环 + 当前色芯
+                ZStack {
+                    Circle().fill(.white)
+                        .frame(width: 32, height: 32)
+                        .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+                    Circle()
+                        .fill(Color(hue: hsb.h, saturation: hsb.s,
+                                    brightness: hsb.b))
+                        .frame(width: 24, height: 24)
+                    Circle().strokeBorder(.white.opacity(0.65), lineWidth: 1)
+                        .frame(width: 24, height: 24)
+                }
+                .position(x: min(max(hsb.s * geo.size.width, 18),
+                                 geo.size.width - 18),
+                          y: min(max((1 - hsb.b) * geo.size.height, 18),
+                                 geo.size.height - 18))
+                .allowsHitTesting(false)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(.white.opacity(0.45), lineWidth: 1)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(.white.opacity(0.55), lineWidth: 1))
+            .overlay(shape.strokeBorder(Color.primary.opacity(0.08),
+                                        lineWidth: 0.5).padding(0.5))
+            .shadow(color: Color(hue: hsb.h, saturation: hsb.s,
+                                 brightness: hsb.b).opacity(0.35),
+                    radius: 16, y: 8)
+            .contentShape(shape)
             .highPriorityGesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
                         let s = min(max(value.location.x / geo.size.width, 0), 1)
                         let b = 1 - min(max(value.location.y / geo.size.height, 0), 1)
                         setTargetColor(h: hsb.h, s: s, b: b)
+                    }
+            )
+        }
+    }
+
+    private func hueBar(hsb: (h: Double, s: Double, b: Double)) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
+        return GeometryReader { geo in
+            ZStack {
+                shape.fill(LinearGradient(
+                    stops: (0...12).map { i in
+                        .init(color: Color(hue: Double(i) / 12,
+                                           saturation: 1, brightness: 1),
+                              location: Double(i) / 12)
+                    },
+                    startPoint: .leading, endPoint: .trailing))
+                shape.fill(LinearGradient(
+                    colors: [.white.opacity(0.28), .clear],
+                    startPoint: .top, endPoint: .center))
+                    .allowsHitTesting(false)
+                ZStack {
+                    Circle().fill(.white)
+                        .frame(width: 34, height: 34)
+                        .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+                    Circle()
+                        .fill(Color(hue: hsb.h, saturation: 1, brightness: 1))
+                        .frame(width: 26, height: 26)
+                    Circle().strokeBorder(.white.opacity(0.65), lineWidth: 1)
+                        .frame(width: 26, height: 26)
+                }
+                .position(x: min(max(hsb.h * geo.size.width, 19),
+                                 geo.size.width - 19),
+                          y: geo.size.height / 2)
+                .allowsHitTesting(false)
+            }
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(.white.opacity(0.55), lineWidth: 1))
+            .overlay(shape.strokeBorder(Color.primary.opacity(0.08),
+                                        lineWidth: 0.5).padding(0.5))
+            .shadow(color: Color(hue: hsb.h, saturation: 1,
+                                 brightness: 1).opacity(0.35),
+                    radius: 12, y: 6)
+            .contentShape(shape)
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let h = min(max(value.location.x / geo.size.width, 0), 1)
+                        setTargetColor(h: h, s: max(hsb.s, 0.55),
+                                       b: max(hsb.b, 0.55))
                     }
             )
         }
