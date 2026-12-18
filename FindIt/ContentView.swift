@@ -72,6 +72,7 @@ struct ContentView: View {
         .tint(theme.brandColor)
         .preferredColorScheme(AppearanceMode(rawValue: theme.appearanceRaw)?.colorScheme)
         .animation(Design.fade, value: lock.isLocked)
+        .sensoryFeedback(.selection, trigger: selectedTab)
         .sheet(isPresented: $showingAssistant) {
             NavigationStack {
                 AssistantView(autoVoice: assistantAutoVoice)

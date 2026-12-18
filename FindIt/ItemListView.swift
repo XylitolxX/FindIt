@@ -772,8 +772,8 @@ struct RoomLandscapeCard: View {
             .padding(.vertical, 10)
         }
         .frame(height: 360)
-        .scaleEffect(pressed ? 0.96 : 1)
-        .animation(.spring(response: 0.34, dampingFraction: 0.6), value: pressed)
+        .scaleEffect(x: pressed ? 0.97 : 1, y: pressed ? 0.94 : 1, anchor: .bottom)
+        .animation(.spring(response: 0.42, dampingFraction: 0.55), value: pressed)
         .contentShape(Rectangle())
         .onTapGesture {
             tapCount += 1
@@ -1663,7 +1663,9 @@ struct ContainerPopupView: View {
                             .frame(height: 460)
                             .frame(maxWidth: .infinity)
                             .clipped()
-                            .scaleEffect(popped ? 1.06 : 0.72)
+                            .scaleEffect(x: popped ? 1.06 : 0.6,
+                                         y: popped ? 1.06 : 0.82, anchor: .bottom)
+                            .blur(radius: popped ? 0 : 8)
                             .opacity(popped ? 1 : 0)
                             .rotation3DEffect(.degrees(popped ? 0 : 16),
                                               axis: (x: 1, y: 0, z: 0),
@@ -1748,7 +1750,7 @@ struct ContainerPopupView: View {
             }
             .onAppear {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                withAnimation(.spring(response: 0.6, dampingFraction: 0.62)) {
+                withAnimation(.spring(response: 0.62, dampingFraction: 0.58)) {
                     popped = true
                 }
             }

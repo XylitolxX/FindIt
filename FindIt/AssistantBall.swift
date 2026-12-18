@@ -23,6 +23,7 @@ struct AssistantBall: View {
     @State private var pressStart: Date?
     @State private var longFired = false
     @State private var moved = false
+    @State private var expanded = false
 
     private let size: CGFloat = 50
 
@@ -36,18 +37,71 @@ struct AssistantBall: View {
         .ignoresSafeArea()
     }
 
+    /// 流体 morph：圆球弹性形变成玻璃胶囊菜单，再收拢回圆球
     private var ball: some View {
         ZStack {
-            Circle().fill(Design.heroGradient)
-            Circle().strokeBorder(.white.opacity(0.35), lineWidth: 0.5)
-            Image(systemName: "sparkles")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(.white)
+            RoundedRectangle(cornerRadius: expanded ? 32 : size / 2,
+                             style: .continuous)
+                .fill(Design.heroGradient)
+            RoundedRectangle(cornerRadius: expanded ? 32 : size / 2,
+                             style: .continuous)
+                .strokeBorder(.white.opacity(0.4), lineWidth: 0.6)
+            if expanded {
+                HStack(spacing: 6) {
+                    morphOption(icon: "sparkles", title: "问助手") {
+                        collapse { onTap() }
+                    }
+                    morphOption(icon: "mic.fill", title: "说话找") {
+                        collapse { onLongPress() }
+                    }
+                    Button {
+                        collapse {}
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .background(.white.opacity(0.22), in: Circle())
+                    }
+                    .buttonStyle(.pressable)
+                }
+                .padding(.horizontal, 10)
+                .transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .trailing)))
+            } else {
+                Image(systemName: "sparkles")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .transition(.opacity.combined(with: .scale(scale: 0.5)))
+            }
         }
-        .frame(width: size, height: size)
-        .opacity(0.96)
-        .shadow(color: Design.brandDeep.opacity(0.40), radius: 12, y: 4)
-        .accessibilityLabel("AI 助手，点按打开，长按说话，可拖动")
+        .frame(width: expanded ? 232 : size, height: expanded ? 64 : size)
+        .scaleEffect(x: expanded ? 1 : 1, y: expanded ? 1 : 1)
+        .opacity(0.97)
+        .shadow(color: Design.brandDeep.opacity(0.40),
+                radius: expanded ? 22 : 12, y: expanded ? 10 : 4)
+        .animation(.spring(response: 0.48, dampingFraction: 0.62), value: expanded)
+        .accessibilityLabel("AI 助手，点按展开菜单，长按说话，可拖动")
+    }
+
+    private func morphOption(icon: String, title: String,
+                             action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(.white.opacity(0.22), in: Capsule())
+        }
+        .buttonStyle(.pressable)
+    }
+
+    private func collapse(then action: @escaping () -> Void) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.66)) {
+            expanded = false
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { action() }
     }
 
     private func centerX(in bounds: CGSize) -> CGFloat {
@@ -63,6 +117,7 @@ struct AssistantBall: View {
             .onChanged { value in
                 if pressStart == nil { pressStart = Date() }
                 if hypot(value.translation.width, value.translation.height) > 10 {
+                    if expanded { expanded = false }
                     moved = true
                     dragOffset = value.translation
                 } else if !longFired, let start = pressStart,
@@ -90,7 +145,10 @@ struct AssistantBall: View {
                         savedY = min(max(rawY / bounds.height, 0.12), 0.88)
                     }
                 } else if !longFired {
-                    onTap()
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    withAnimation(.spring(response: 0.48, dampingFraction: 0.62)) {
+                        expanded.toggle()
+                    }
                 }
             }
     }
