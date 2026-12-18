@@ -1198,32 +1198,567 @@ struct SceneLibraryView: View {
     }
 }
 
+/// 房间沉浸式场景：全屏电影级场景 + 镜头推进/视差 + 场景内陈列热点可点，
+/// 点任意容器 3D 弹出里面物品。场景库预览与真实房间共用。
 struct RoomSceneView: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: Store
     let group: RoomGroup
     let onFilter: () -> Void
+    @State private var appeared = false
+    @State private var doorOpen = false
+    @State private var popupContainer: ContainerRoute?
+    @State private var dragOffset: CGSize = .zero
+    @State private var tapCount = 0
+    @State private var layout: RoomLayout?
+    @State private var showingScan = false
+    @State private var showingUnsupported = false
+    @State private var assignFurniture: LayoutElement?
+
+    private var containers: [(name: String, items: [Item])] {
+        if group.items.isEmpty {
+            return [("抽屉", []), ("柜子", []), ("储物箱", []), ("书架", [])]
+        }
+        var map: [String: [Item]] = [:]
+        var order: [String] = []
+        for item in group.items {
+            let parts = item.location.split(whereSeparator: { ">／/·".contains($0) })
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            let key = parts.count > 1 ? parts.dropFirst().joined(separator: " › ") : "整个\(group.room)"
+            if map[key] == nil { order.append(key) }
+            map[key, default: []].append(item)
+        }
+        return order.map { ($0, map[$0] ?? []) }
+    }
+
+    // 陈列热点在场景画面中的落点（相对坐标），轮换使用
+    private static let hotspots: [(x: CGFloat, y: CGFloat)] = [
+        (0.26, 0.42), (0.72, 0.38), (0.50, 0.62),
+        (0.22, 0.68), (0.78, 0.66), (0.50, 0.30),
+    ]
+
     var body: some View {
-        VStack(spacing: 16) {
-            RoomArtImage(name: RoomArt.name(for: group.room))
-                .frame(height: 300).clipped()
-            Text(group.room).font(.largeTitle.weight(.bold))
-            Button("关闭") { dismiss() }
+        NavigationStack {
+            GeometryReader { geo in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        immersiveStage(height: geo.size.height)
+                        displaySection
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
+            .background(Color.black)
+            .ignoresSafeArea(edges: .top)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.body.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(9)
+                            .background(.ultraThinMaterial, in: Circle())
+                    }
+                }
+            }
+            .sheet(item: $popupContainer) { route in
+                ContainerPopupView(name: route.name, items: route.items)
+            }
+            .fullScreenCover(isPresented: $showingScan) {
+                RoomScanView(room: group.room) { saved in
+                    layout = saved
+                }
+            }
+            .sheet(item: $assignFurniture) { furniture in
+                AssignItemView(room: group.room, furniture: furniture.name)
+            }
+            .alert("这台设备没有雷达", isPresented: $showingUnsupported) {
+                Button("知道了", role: .cancel) {}
+            } message: {
+                Text("3D 扫描需要带 LiDAR 雷达的 iPhone Pro / iPad Pro。没有雷达也能照常用场景陈列记东西。")
+            }
+            .sensoryFeedback(.impact(weight: .medium), trigger: tapCount)
+            .onAppear {
+                layout = RoomLayoutStore.load(room: group.room)
+                withAnimation(.spring(response: 1.1, dampingFraction: 0.92)) {
+                    appeared = true
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                    withAnimation(.spring(response: 1.0, dampingFraction: 0.8)) {
+                        doorOpen = true
+                    }
+                }
+            }
         }
     }
+
+    /// 全屏场景舞台：电影级画面 + 镜头缓慢推进 + 拖动视差 + 氛围暗角
+    private func immersiveStage(height: CGFloat) -> some View {
+        AnyView(ZStack {
+            // 场景画面：开门后镜头推进，持续缓慢呼吸缩放
+            RoomArtImage(name: RoomArt.name(for: group.room))
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .clipped()
+                .scaleEffect(appeared ? 1.12 : 1.45)
+                .offset(x: dragOffset.width * 0.04, y: dragOffset.height * 0.03)
+                .blur(radius: doorOpen ? 0 : 3)
+                .animation(.easeInOut(duration: 7).repeatForever(autoreverses: true),
+                           value: appeared)
+            // 电影氛围：上下暗角 + 暖光晕
+            LinearGradient(colors: [.black.opacity(0.55), .clear, .clear,
+                                    .black.opacity(0.72)],
+                           startPoint: .top, endPoint: .bottom)
+            RadialGradient(colors: [Color.orange.opacity(0.16), .clear],
+                           center: .init(x: 0.5, y: 0.35),
+                           startRadius: 40, endRadius: 420)
+                .blendMode(.screen)
+                .allowsHitTesting(false)
+            // 场景内陈列热点：点哪开哪
+            GeometryReader { stage in
+                ForEach(Array(containers.prefix(6).enumerated()),
+                        id: \.element.name) { index, container in
+                    let spot = Self.hotspots[index % Self.hotspots.count]
+                    hotspotButton(container: container, index: index)
+                        .position(x: stage.size.width * spot.x,
+                                  y: stage.size.height * spot.y)
+                        .opacity(doorOpen ? 1 : 0)
+                        .scaleEffect(doorOpen ? 1 : 0.4)
+                        .animation(.spring(response: 0.55, dampingFraction: 0.6)
+                            .delay(0.55 + Double(index) * 0.12), value: doorOpen)
+                }
+            }
+            // 标题压在画面底部，像电影字幕
+            VStack(alignment: .leading, spacing: 8) {
+                Spacer()
+                Text(group.room)
+                    .font(.system(size: 52, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.5), radius: 14, y: 4)
+                Text(group.items.isEmpty
+                     ? "点画面里的抽屉、柜子试试 · 向下滑动看陈列"
+                     : "\(group.items.count) 件物品 · \(containers.count) 个收纳位置 · 点画面里的陈列打开")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.88))
+                    .shadow(color: .black.opacity(0.5), radius: 8, y: 2)
+                Image(systemName: "chevron.compact.down")
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 6)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 22)
+            .padding(.bottom, 34)
+            .opacity(doorOpen ? 1 : 0)
+            .offset(y: doorOpen ? 0 : 24)
+            .animation(.spring(response: 0.7, dampingFraction: 0.85).delay(0.45),
+                       value: doorOpen)
+            // 开门：双扇门 3D 转开，镜头随之推进
+            HStack(spacing: 0) {
+                doorPanel(isLeft: true, height: height)
+                doorPanel(isLeft: false, height: height)
+            }
+            .opacity(doorOpen ? 0 : 1)
+            .allowsHitTesting(false)
+        }
+        .frame(height: height)
+        .clipped()
+        .gesture(
+            DragGesture()
+                .onChanged { dragOffset = $0.translation }
+                .onEnded { _ in
+                    withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
+                        dragOffset = .zero
+                    }
+                }
+        ))
+    }
+
+    private func hotspotButton(container: (name: String, items: [Item]),
+                               index: Int) -> some View {
+        Button {
+            tapCount += 1
+            popupContainer = ContainerRoute(name: container.name, items: container.items)
+        } label: {
+            HStack(spacing: 7) {
+                ZStack {
+                    Circle().fill(.white.opacity(0.35))
+                        .frame(width: 30, height: 30)
+                        .scaleEffect(appeared ? 1.35 : 1)
+                        .opacity(appeared ? 0 : 0.7)
+                        .animation(.easeOut(duration: 1.6)
+                            .repeatForever(autoreverses: false)
+                            .delay(Double(index) * 0.3), value: appeared)
+                    Circle().fill(.white)
+                        .frame(width: 11, height: 11)
+                        .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
+                }
+                Text(container.items.isEmpty
+                     ? container.name
+                     : "\(container.name) · \(container.items.count)")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 9)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.45), lineWidth: 0.7))
+            .shadow(color: .black.opacity(0.35), radius: 12, y: 5)
+        }
+        .buttonStyle(.pressable)
+        .accessibilityLabel("打开\(container.name)")
+    }
+
+    /// 陈列区：每个容器整卡可点（大图+标题），物品卡各自可点
+    private var displaySection: some View {
+        VStack(spacing: 20) {
+            layoutSection
+            ForEach(Array(containers.enumerated()), id: \.element.name) { index, container in
+                VStack(spacing: 0) {
+                    Button {
+                        tapCount += 1
+                        popupContainer = ContainerRoute(name: container.name,
+                                                        items: container.items)
+                    } label: {
+                        ZStack(alignment: .bottomLeading) {
+                            RoomArtImage(name: FurnitureArt.name(for: container.name))
+                                .frame(height: 230)
+                                .frame(maxWidth: .infinity)
+                                .clipped()
+                            LinearGradient(colors: [.clear, .black.opacity(0.62)],
+                                           startPoint: .center, endPoint: .bottom)
+                            HStack(alignment: .bottom) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(container.name)
+                                        .font(.title2.weight(.bold))
+                                        .foregroundStyle(.white)
+                                    Text(container.items.isEmpty
+                                         ? "点开看看"
+                                         : "里面有 \(container.items.count) 件 · 点开")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.white.opacity(0.85))
+                                }
+                                Spacer()
+                                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .padding(9)
+                                    .background(.ultraThinMaterial, in: Circle())
+                            }
+                            .padding(16)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressable)
+                    if !container.items.isEmpty {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
+                                            GridItem(.flexible(), spacing: 12)],
+                                  spacing: 12) {
+                            ForEach(container.items) { item in
+                                itemCard(item)
+                            }
+                        }
+                        .padding(14)
+                    }
+                }
+                .background(Color(.secondarySystemBackground),
+                            in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .shadow(color: .black.opacity(0.16), radius: 16, y: 8)
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 26)
+                .animation(Design.fade.delay(0.1 + Double(index) * 0.07), value: appeared)
+            }
+            if !group.items.isEmpty {
+                Button {
+                    onFilter()
+                    dismiss()
+                } label: {
+                    Label("在列表里只看\(group.room)",
+                          systemImage: "line.3.horizontal.decrease.circle.fill")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                }
+                .buttonStyle(.brandPrimary)
+            }
+        }
+        .padding(16)
+        .padding(.bottom, 40)
+        .background(Color(.systemBackground))
+    }
+
+    /// 雷达真实布局：俯视图 + 家具可点开/挂物品；没扫过给扫描入口
+    private var layoutSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("真实布局")
+                        .font(.title3.weight(.bold))
+                    Text(layout == nil
+                         ? "用苹果雷达扫一圈，AI 生成墙、门窗和家具的真实位置"
+                         : "雷达扫描生成 · 点家具看里面，或把物品挂上去")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if layout != nil {
+                    Button(role: .destructive) {
+                        RoomLayoutStore.delete(room: group.room)
+                        layout = nil
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.caption.weight(.bold))
+                            .padding(9)
+                            .background(Color(.secondarySystemBackground), in: Circle())
+                    }
+                }
+            }
+            if let layout {
+                RoomLayoutPlanView(layout: layout) { furniture in
+                    tapCount += 1
+                    popupContainer = ContainerRoute(
+                        name: furniture.name,
+                        items: store.items.filter {
+                            $0.room == group.room && $0.location.contains(furniture.name)
+                        })
+                }
+                if !layout.furniture.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(layout.furniture) { furniture in
+                                Button {
+                                    assignFurniture = furniture
+                                } label: {
+                                    Label("挂到\(furniture.name)",
+                                          systemImage: "pin.fill")
+                                        .font(.caption.weight(.bold))
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                        .background(Color(.secondarySystemBackground),
+                                                    in: Capsule())
+                                }
+                                .buttonStyle(.pressable)
+                            }
+                        }
+                    }
+                }
+            }
+            Button {
+                if RoomScanSupport.isSupported {
+                    showingScan = true
+                } else {
+                    showingUnsupported = true
+                }
+            } label: {
+                Label(layout == nil ? "雷达扫描这个房间" : "重新扫描",
+                      systemImage: "lidar.viewfinder")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+            }
+            .buttonStyle(.brandPrimary)
+        }
+        .padding(16)
+        .background(Color(.secondarySystemBackground),
+                    in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
+    private func itemCard(_ item: Item) -> some View {
+        NavigationLink {
+            ItemDetailView(itemID: item.id)
+        } label: {
+            VStack(spacing: 0) {
+                if let cover = item.cover {
+                    MediaThumb(ref: cover, corner: 16)
+                        .frame(height: 118)
+                        .frame(maxWidth: .infinity)
+                        .clipped()
+                } else {
+                    ZStack {
+                        Design.gradient(for: Categories.color(for: item.category))
+                        Image(systemName: Categories.icon(for: item.category))
+                            .font(.system(size: 34, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.92))
+                    }
+                    .frame(height: 118)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(item.category)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+            }
+            .background(Color(.systemBackground),
+                        in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .shadow(color: .black.opacity(0.12), radius: 10, y: 5)
+        }
+        .buttonStyle(.pressable)
+    }
+
+    private func doorPanel(isLeft: Bool, height: CGFloat) -> some View {
+        ZStack(alignment: isLeft ? .trailing : .leading) {
+            LinearGradient(
+                colors: [Color(red: 0.30, green: 0.22, blue: 0.16),
+                         Color(red: 0.18, green: 0.13, blue: 0.09)],
+                startPoint: .leading, endPoint: .trailing)
+            VStack(spacing: 22) {
+                ForEach(0..<3, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(.white.opacity(0.14), lineWidth: 2)
+                        .frame(height: height * 0.24)
+                        .padding(.horizontal, 26)
+                }
+            }
+            Circle()
+                .fill(Color(red: 0.85, green: 0.68, blue: 0.35))
+                .frame(width: 18, height: 18)
+                .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
+                .padding(isLeft ? .trailing : .leading, 18)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+        .rotation3DEffect(
+            .degrees(doorOpen ? (isLeft ? -86 : 86) : 0),
+            axis: (x: 0, y: 1, z: 0),
+            anchor: isLeft ? .leading : .trailing,
+            perspective: 0.6)
+        .shadow(color: .black.opacity(0.4), radius: 16, x: isLeft ? 8 : -8)
+    }
 }
+
+
 struct ContainerRoute: Identifiable {
     let name: String
     let items: [Item]
     var id: String { name }
 }
+
+/// 容器点击弹出：全屏电影级家具大图 3D 弹性弹出 + 里面物品逐张弹入
 struct ContainerPopupView: View {
     @Environment(\.dismiss) private var dismiss
     let name: String
     let items: [Item]
+    @State private var popped = false
+
     var body: some View {
-        VStack { Text(name); Button("关闭") { dismiss() } }
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ZStack(alignment: .bottomLeading) {
+                        RoomArtImage(name: FurnitureArt.name(for: name))
+                            .frame(height: 460)
+                            .frame(maxWidth: .infinity)
+                            .clipped()
+                            .scaleEffect(x: popped ? 1.06 : 0.6,
+                                         y: popped ? 1.06 : 0.82, anchor: .bottom)
+                            .blur(radius: popped ? 0 : 8)
+                            .opacity(popped ? 1 : 0)
+                            .rotation3DEffect(.degrees(popped ? 0 : 16),
+                                              axis: (x: 1, y: 0, z: 0),
+                                              perspective: 0.55)
+                        LinearGradient(colors: [.clear, .black.opacity(0.66)],
+                                       startPoint: .center, endPoint: .bottom)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(name)
+                                .font(.system(size: 38, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                            Text(items.isEmpty ? "记了东西放这里，就会陈列出来"
+                                               : "里面有 \(items.count) 件")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.88))
+                        }
+                        .padding(20)
+                        .opacity(popped ? 1 : 0)
+                        .offset(y: popped ? 0 : 18)
+                    }
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
+                                        GridItem(.flexible(), spacing: 12)],
+                              spacing: 12) {
+                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                            NavigationLink {
+                                ItemDetailView(itemID: item.id)
+                            } label: {
+                                VStack(spacing: 0) {
+                                    if let cover = item.cover {
+                                        MediaThumb(ref: cover, corner: 16)
+                                            .frame(height: 118)
+                                            .frame(maxWidth: .infinity)
+                                            .clipped()
+                                    } else {
+                                        ZStack {
+                                            Design.gradient(for: Categories.color(for: item.category))
+                                            Image(systemName: Categories.icon(for: item.category))
+                                                .font(.system(size: 34, weight: .semibold))
+                                                .foregroundStyle(.white.opacity(0.92))
+                                        }
+                                        .frame(height: 118)
+                                    }
+                                    Text(item.name)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(10)
+                                }
+                                .background(Color(.secondarySystemBackground),
+                                            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                                .shadow(color: .black.opacity(0.12), radius: 10, y: 5)
+                            }
+                            .buttonStyle(.pressable)
+                            .opacity(popped ? 1 : 0)
+                            .scaleEffect(popped ? 1 : 0.75)
+                            .rotation3DEffect(.degrees(popped ? 0 : 10),
+                                              axis: (x: 1, y: 0, z: 0))
+                            .animation(.spring(response: 0.5, dampingFraction: 0.65)
+                                .delay(0.15 + Double(index) * 0.06), value: popped)
+                        }
+                    }
+                    .padding(16)
+                    .padding(.bottom, 30)
+                }
+            }
+            .background(Color(.systemBackground))
+            .ignoresSafeArea(edges: .top)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.body.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(9)
+                            .background(.ultraThinMaterial, in: Circle())
+                    }
+                }
+            }
+            .onAppear {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                withAnimation(.spring(response: 0.62, dampingFraction: 0.58)) {
+                    popped = true
+                }
+            }
+        }
+        .presentationDetents([.large])
     }
 }
+
 
 struct BoxRoute: Identifiable {
     let location: String

@@ -148,7 +148,7 @@ private struct RoomCaptureRepresentable: UIViewRepresentable {
             self.onError = onError
         }
 
-        func captureView(shouldPresent roomDataForProcessing: CapturedRoomData) -> Bool {
+        func captureView(shouldPresent roomDataForProcessing: CapturedRoomData, error: Error?) -> Bool {
             true
         }
 
