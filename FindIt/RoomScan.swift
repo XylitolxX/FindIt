@@ -22,7 +22,7 @@ struct RoomLayout: Codable, Equatable {
 }
 
 /// 扫描布局存当前用户目录，按房间名一文件
-enum RoomLayoutStore {
+@MainActor enum RoomLayoutStore {
     private static func fileURL(room: String) -> URL {
         let safe = room.replacingOccurrences(of: "/", with: "_")
         return UserManager.shared.currentDirectory
