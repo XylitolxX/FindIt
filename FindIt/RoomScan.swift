@@ -138,7 +138,7 @@ private struct RoomCaptureRepresentable: UIViewRepresentable {
 
     func updateUIView(_ uiView: RoomCaptureView, context: Context) {}
 
-    final class Coordinator: NSObject, RoomCaptureViewDelegate {
+    @objc(FindItRoomCaptureCoordinator) final class Coordinator: NSObject, RoomCaptureViewDelegate {
         let onSaved: (RoomLayout) -> Void
         let onError: (String) -> Void
         var roomName = ""

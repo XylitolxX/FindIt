@@ -30,13 +30,6 @@ targets:
           - CFBundleURLName: com.xx.findit
             CFBundleURLSchemes:
               - findit
-    preBuildScripts:
-      - name: DiagTypecheck
-        script: |
-          echo "::error::DIAG sdk=$SDKROOT src=$SRCROOT"
-          xcrun swiftc -typecheck -sdk "$SDKROOT" -target arm64-apple-ios17.0 "$SRCROOT"/FindIt/*.swift > /tmp/diag.log 2>&1; echo "::error::DIAG swiftc exit=$?"
-          head -30 /tmp/diag.log | while IFS= read -r line; do echo "::error::DIAG $line"; done
-          exit 0
     dependencies:
       - target: FindItWidget
         embed: true
