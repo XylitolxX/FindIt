@@ -66,7 +66,11 @@ struct CategoryManageView: View {
             Section("全部分类") {
                 ForEach(store.categoriesForPicker + [Categories.uncategorized], id: \.self) { category in
                     HStack {
-                        Label(category, systemImage: Categories.icon(for: category))
+                        HStack(spacing: 10) {
+                            IconTile(systemImage: Categories.icon(for: category), size: 32,
+                                     color: Categories.color(for: category))
+                            Text(category)
+                        }
                         Spacer()
                         Text("\(store.categoryCount(category)) 件")
                             .font(.subheadline)
@@ -285,11 +289,7 @@ struct CategoryBrowseView: View {
                     CategoryItemsView(category: nil)
                 } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: "square.grid.2x2")
-                            .font(.title3)
-                            .foregroundStyle(Color.accentColor)
-                            .frame(width: 36, height: 36)
-                            .glassCapsule()
+                        IconTile(systemImage: "square.grid.2x2.fill", size: 42, color: .blue)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("全部物品").font(.headline)
                             Text("不分类直接看").font(.caption).foregroundStyle(.secondary)
@@ -306,11 +306,8 @@ struct CategoryBrowseView: View {
                         CategoryGroupView(group: entry.group, categories: entry.categories)
                     } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: entry.group.icon)
-                                .font(.title3)
-                                .foregroundStyle(Color.accentColor)
-                                .frame(width: 36, height: 36)
-                                .glassCapsule()
+                            IconTile(systemImage: entry.group.icon, size: 42,
+                                     color: Categories.groupColor(for: entry.group.name))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(entry.group.name).font(.headline)
                                 Text(entry.categories.joined(separator: " · "))
@@ -355,10 +352,8 @@ struct CategoryGroupView: View {
                         CategoryItemsView(category: category)
                     } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: Categories.icon(for: category))
-                                .foregroundStyle(Color.accentColor)
-                                .frame(width: 32, height: 32)
-                                .glassCapsule()
+                            IconTile(systemImage: Categories.icon(for: category), size: 38,
+                                     color: Categories.color(for: category))
                             Text(category).font(.body.weight(.medium))
                             Spacer()
                             Text("\(store.categoryCount(category)) 件")
@@ -374,10 +369,7 @@ struct CategoryGroupView: View {
                         CategoryItemsView(category: Categories.uncategorized)
                     } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: "tray")
-                                .foregroundStyle(Color.accentColor)
-                                .frame(width: 32, height: 32)
-                                .glassCapsule()
+                            IconTile(systemImage: "tray.fill", size: 38, color: .gray)
                             Text(Categories.uncategorized).font(.body.weight(.medium))
                             Spacer()
                             Text("\(store.categoryCount(Categories.uncategorized)) 件")

@@ -45,57 +45,83 @@ struct OrganizeView: View {
 
     private var summary: some View {
         HStack(spacing: 12) {
-            stat(value: "\(store.items.count)", label: "已记物品")
-            stat(value: "\(store.commonLocations.count)", label: "位置")
-            stat(value: "\(store.drafts.count)", label: "待确认")
+            stat(value: "\(store.items.count)", label: "已记物品",
+                 icon: "shippingbox.fill", color: .blue)
+            stat(value: "\(store.commonLocations.count)", label: "位置",
+                 icon: "mappin.and.ellipse", color: .orange)
+            stat(value: "\(store.drafts.count)", label: "待确认",
+                 icon: "tray.and.arrow.down.fill", color: .purple)
         }
         .softAppear()
     }
 
-    private func stat(value: String, label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(.title2.weight(.bold))
-            Text(label).font(.caption).foregroundStyle(.secondary)
+    private func stat(value: String, label: String, icon: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: icon)
+                .font(.headline)
+                .foregroundStyle(.white.opacity(0.92))
+            Text(value)
+                .font(.system(.title, design: .rounded).weight(.bold))
+                .foregroundStyle(.white)
+            Text(label)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.white.opacity(0.85))
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 14)
-        .glassCard(corner: 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background {
+            ZStack {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Design.gradient(for: color))
+                Circle()
+                    .fill(.white.opacity(0.18))
+                    .frame(width: 90, height: 90)
+                    .blur(radius: 24)
+                    .offset(x: 42, y: -34)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .shadow(color: color.opacity(0.35), radius: 12, y: 6)
     }
 
     private var tools: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "整理工具")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
                             GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            toolCard("扫码看盒子", "qrcode.viewfinder", "扫标签看里面有什么") {
+            toolCard("扫码看盒子", "qrcode.viewfinder", "扫标签看里面有什么", .teal) {
                 showingScan = true
             }
-            toolCard("批量连拍", "square.stack.3d.up.fill", "整理抽屉一次记多件") {
+            toolCard("批量连拍", "square.stack.3d.up.fill", "整理抽屉一次记多件", .orange) {
                 showingBatch = true
             }
             NavigationLink {
                 CategoryManageView()
             } label: {
-                toolLabel("智能整理", "wand.and.stars", "分类合并和重新归类")
+                toolLabel("智能整理", "wand.and.stars", "分类合并和重新归类", .purple)
             }
             .buttonStyle(.pressable)
             NavigationLink {
                 CategoryBrowseView()
             } label: {
-                toolLabel("分类主菜单", "square.grid.2x2.fill", "按大类一层层找")
+                toolLabel("分类主菜单", "square.grid.2x2.fill", "按大类一层层找", .blue)
             }
             .buttonStyle(.pressable)
+            }
         }
         .softAppear(delay: 0.05)
     }
 
     private func toolCard(_ title: String, _ icon: String, _ subtitle: String,
-                          action: @escaping () -> Void) -> some View {
-        Button(action: action) { toolLabel(title, icon, subtitle) }
+                          _ color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) { toolLabel(title, icon, subtitle, color) }
             .buttonStyle(.pressable)
     }
 
-    private func toolLabel(_ title: String, _ icon: String, _ subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            IconTile(systemImage: icon, size: 44)
+    private func toolLabel(_ title: String, _ icon: String, _ subtitle: String,
+                           _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            IconTile(systemImage: icon, size: 46, color: color)
             Text(title)
                 .font(.headline)
                 .foregroundStyle(.primary)
@@ -106,16 +132,13 @@ struct OrganizeView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .glassCard(corner: 18, interactive: true)
+        .glassCard(corner: 20, interactive: true, tint: color)
     }
 
     private var locations: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("位置和二维码标签")
-                .font(.headline)
-            Text("点位置看里面的东西，点二维码生成标签贴盒子上。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            SectionHeader(title: "位置和二维码标签",
+                          subtitle: "点位置看里面的东西，点二维码生成标签贴盒子上")
             if store.commonLocations.isEmpty {
                 Text("记几件东西后，常用位置会自动出现在这里。")
                     .font(.subheadline)
@@ -130,8 +153,10 @@ struct OrganizeView: View {
                             NavigationLink {
                                 BoxItemsView(location: location)
                             } label: {
-                                HStack {
-                                    Label(location, systemImage: "mappin.and.ellipse")
+                                HStack(spacing: 10) {
+                                    IconTile(systemImage: "mappin.and.ellipse",
+                                             size: 34, color: .orange)
+                                    Text(location)
                                         .foregroundStyle(.primary)
                                     Spacer()
                                     Text("\(store.items(atLocation: location).count) 件")
@@ -172,8 +197,7 @@ struct OrganizeView: View {
                     store.addManualLocation(newLocation)
                     newLocation = ""
                 }
-                .buttonStyle(.borderedProminent)
-                .clipShape(Capsule())
+                .buttonStyle(.brandPrimary)
                 .disabled(newLocation.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
@@ -189,22 +213,29 @@ struct OrganizeView: View {
             }
         } label: {
             HStack(spacing: 12) {
-                IconTile(systemImage: "shippingbox.and.arrow.backward.fill", size: 44)
+                Image(systemName: "shippingbox.and.arrow.backward.fill")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(11)
+                    .background(.white.opacity(0.20),
+                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("搬家导出")
                         .font(.headline)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(.white)
                     Text("全部清单和照片打包带走")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.85))
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white.opacity(0.8))
             }
-            .padding(14)
-            .glassCard(corner: 18, interactive: true)
+            .padding(16)
+            .background(Design.heroGradient,
+                        in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .shadow(color: Design.brandDeep.opacity(0.32), radius: 14, y: 6)
         }
         .buttonStyle(.pressable)
         .softAppear(delay: 0.15)

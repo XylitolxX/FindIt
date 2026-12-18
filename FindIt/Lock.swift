@@ -60,9 +60,7 @@ struct LockScreenView: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            Image(systemName: "lock.shield.fill")
-                .font(.system(size: 56))
-                .foregroundStyle(Color.accentColor)
+            IconTile(systemImage: "lock.shield.fill", size: 84, color: .indigo)
             Text("记物已锁定")
                 .font(.title3.weight(.semibold))
             Button {
@@ -72,11 +70,10 @@ struct LockScreenView: View {
                     .padding(.horizontal, 20)
                     .padding(.vertical, 12)
             }
-            .buttonStyle(.borderedProminent)
-            .clipShape(Capsule())
+            .buttonStyle(.brandPrimary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.systemBackground))
+        .pageGlow()
         .onAppear { lock.unlock() }
     }
 }

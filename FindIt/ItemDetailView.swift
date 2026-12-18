@@ -106,10 +106,10 @@ struct ItemDetailView: View {
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
             }
-            .buttonStyle(.borderedProminent)
-            .clipShape(Capsule())
+            .buttonStyle(.brandPrimary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .pageGlow()
         .softAppear()
     }
 
@@ -134,14 +134,16 @@ struct ItemDetailView: View {
     private func mediaSection(_ item: Item) -> some View {
         if item.media.isEmpty {
             ZStack {
-                RoundedRectangle(cornerRadius: Design.corner, style: .continuous)
-                    .fill(Color.secondary.opacity(0.1))
-                VStack(spacing: 8) {
-                    Image(systemName: "photo.on.rectangle.angled")
-                        .font(.largeTitle)
-                        .foregroundStyle(.secondary)
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(LinearGradient(
+                        colors: [Categories.color(for: item.category).opacity(0.30),
+                                 Design.brandBright.opacity(0.22)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing))
+                VStack(spacing: 10) {
+                    IconTile(systemImage: Categories.icon(for: item.category),
+                             size: 72, color: Categories.color(for: item.category))
                     Text("还没拍位置照片，点右上角编辑补一张")
-                        .font(.subheadline)
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -156,8 +158,8 @@ struct ItemDetailView: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: item.media.count > 1 ? .automatic : .never))
                 .frame(height: 360)
-                .clipShape(RoundedRectangle(cornerRadius: Design.corner, style: .continuous))
-                .shadow(color: .black.opacity(0.14), radius: 18, y: 8)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .shadow(color: .black.opacity(0.16), radius: 18, y: 8)
 
                 if selectedMedia < item.media.count, item.media[selectedMedia].kind == .photo {
                     Button {
@@ -199,8 +201,8 @@ struct ItemDetailView: View {
                     .foregroundStyle(.secondary)
             } else {
                 Label(item.location, systemImage: "mappin.and.ellipse")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(Color.accentColor)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(Categories.color(for: item.category))
             }
             ForEach(item.extraLocations, id: \.self) { extra in
                 Label(extra, systemImage: "mappin")
@@ -214,8 +216,8 @@ struct ItemDetailView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .glassCard()
+        .padding(18)
+        .glassCard(corner: 22, tint: Categories.color(for: item.category))
         .softAppear()
     }
 
@@ -226,12 +228,10 @@ struct ItemDetailView: View {
                 showingUpdateLocation = true
             } label: {
                 Label("更新位置", systemImage: "location.fill.viewfinder")
-                    .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
             }
-            .buttonStyle(.borderedProminent)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .buttonStyle(.brandPrimary)
 
             HStack(spacing: 10) {
                 if item.status == .inPlace {
@@ -350,6 +350,9 @@ struct ItemDetailView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .glassCard(corner: 20)
         .softAppear()
     }
 

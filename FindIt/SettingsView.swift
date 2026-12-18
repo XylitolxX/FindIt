@@ -24,18 +24,24 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    profileHeader
+                        .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+                        .listRowBackground(Color.clear)
+                }
                 Section("外观") {
                     Picker("外观", selection: $appearance) {
                         ForEach(AppearanceMode.allCases) { mode in
-                            Text(mode.rawValue).tag(mode.rawValue)
+                            Label(mode.rawValue, systemImage: mode.icon).tag(mode.rawValue)
                         }
                     }
                     .pickerStyle(.segmented)
                 }
                 Section("我的记物") {
-                    LabeledContent("已记物品", value: "\(store.items.count) 件")
-                    LabeledContent("照片和视频", value: "\(store.totalMediaCount) 个")
-                    LabeledContent("占用空间", value: formattedBytes)
+                    settingRow("shippingbox.fill", .blue, "已记物品", "\(store.items.count) 件")
+                    settingRow("photo.on.rectangle.angled", .purple, "照片和视频",
+                               "\(store.totalMediaCount) 个")
+                    settingRow("internaldrive.fill", .gray, "占用空间", formattedBytes)
                 }
 
                 Section {
@@ -96,7 +102,7 @@ struct SettingsView: View {
                     TextField("模型名", text: $model)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Toggle("当前模型支持看图（拍照识别）", isOn: $visionSupported)
+                    Toggle(isOn: $visionSupported) { rowLabel("eye.fill", .teal, "当前模型支持看图（拍照识别）") }
                     LabeledContent("状态", value: apiKey.trimmingCharacters(in: .whitespaces).isEmpty
                                    ? "未填 Key，AI 功能不可用" : "已填写，可用 AI 功能")
                 } header: {
@@ -137,9 +143,9 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("悬浮助手球", isOn: $ballEnabled)
-                    Toggle("摇一摇呼出助手", isOn: $shakeEnabled)
-                    Toggle("唤醒词「记物记物」", isOn: $wakeWordEnabled)
+                    Toggle(isOn: $ballEnabled) { rowLabel("sparkles", .purple, "悬浮助手球") }
+                    Toggle(isOn: $shakeEnabled) { rowLabel("iphone.radiowaves.left.and.right", .blue, "摇一摇呼出助手") }
+                    Toggle(isOn: $wakeWordEnabled) { rowLabel("waveform", .pink, "唤醒词「记物记物」") }
                 } header: {
                     Text("悬浮助手")
                 } footer: {
@@ -147,7 +153,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("Face ID 隐私锁", isOn: $lockEnabled)
+                    Toggle(isOn: $lockEnabled) { rowLabel("faceid", .green, "Face ID 隐私锁") }
                     if lockEnabled {
                         Picker("锁定范围", selection: $lockScope) {
                             ForEach(LockScope.allCases) { scope in
@@ -169,12 +175,12 @@ struct SettingsView: View {
                             alertMessage = "备份导出失败，稍后再试。"
                         }
                     } label: {
-                        Label("备份导出（JSON+媒体）", systemImage: "externaldrive.badge.timemachine")
+                        rowLabel("externaldrive.badge.timemachine", .orange, "备份导出（JSON+媒体）")
                     }
                     Button {
                         showingImporter = true
                     } label: {
-                        Label("从备份导入恢复", systemImage: "square.and.arrow.down.on.square")
+                        rowLabel("square.and.arrow.down.on.square", .blue, "从备份导入恢复")
                     }
                 } header: {
                     Text("导出和备份")
@@ -194,6 +200,8 @@ struct SettingsView: View {
                     LabeledContent("记物 FindIt", value: "1.2 全功能版")
                 }
             }
+            .scrollContentBackground(.hidden)
+            .pageGlow()
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.large)
             .onAppear { markCustomIfEdited() }
@@ -225,6 +233,61 @@ struct SettingsView: View {
             } message: {
                 Text(alertMessage ?? "")
             }
+        }
+    }
+
+    private var profileHeader: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "shippingbox.fill")
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 60, height: 60)
+                .background(.white.opacity(0.20),
+                            in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text("记物 FindIt")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.white)
+                Text("已记 \(store.items.count) 件 · \(apiKey.trimmingCharacters(in: .whitespaces).isEmpty ? "AI 未填 Key" : "AI 已就绪")")
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.88))
+            }
+            Spacer()
+            Image(systemName: "magnifyingglass")
+                .font(.title3.weight(.bold))
+                .foregroundStyle(.white.opacity(0.9))
+        }
+        .padding(18)
+        .background {
+            ZStack {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(Design.heroGradient)
+                Circle()
+                    .fill(Color.orange.opacity(0.30))
+                    .frame(width: 140, height: 140)
+                    .blur(radius: 38)
+                    .offset(x: 130, y: -60)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        .shadow(color: Design.brandDeep.opacity(0.35), radius: 16, y: 8)
+        .softAppear()
+    }
+
+    private func rowLabel(_ icon: String, _ color: Color, _ title: String) -> some View {
+        HStack(spacing: 12) {
+            IconTile(systemImage: icon, size: 30, color: color)
+            Text(title).foregroundStyle(.primary)
+        }
+    }
+
+    private func settingRow(_ icon: String, _ color: Color,
+                            _ title: String, _ value: String) -> some View {
+        HStack(spacing: 12) {
+            IconTile(systemImage: icon, size: 30, color: color)
+            Text(title)
+            Spacer()
+            Text(value).foregroundStyle(.secondary)
         }
     }
 

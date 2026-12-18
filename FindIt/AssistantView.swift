@@ -66,11 +66,12 @@ struct AssistantView: View {
             }
             inputBar
         }
+        .pageGlow()
         .sheet(item: $updatingItem) { item in
             UpdateLocationView(item: item)
         }
         .navigationTitle("助手")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .onChange(of: speech.transcript) { _, text in
             if speech.isRecording && !text.isEmpty { input = text }
         }
@@ -93,22 +94,49 @@ struct AssistantView: View {
     }
 
     private var welcome: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("懒得翻就问我", systemImage: "sparkles")
-                .font(.headline)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(11)
+                    .background(.white.opacity(0.20),
+                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("懒得翻就问我")
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(.white)
+                    Text("说一句，我直接告诉你在哪")
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+            }
             Text(AIConfig.isConfigured
                  ? "问我东西在哪、借给谁了、哪类东西都在哪，我照着你的记录回答，位置直接给你，卡片点开看详情。"
-                 : "还没填 AI Key，我先用本地关键词帮你找；去设置填了 Key，就能像聊天一样问我。")
+                 : "还没填 AI Key，我先用本地关键词帮你找；去「我的」填了 Key，就能像聊天一样问我。")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.white.opacity(0.92))
             FlowChips(prompts: quickPrompts) { prompt in
                 input = prompt
                 Task { await send() }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .glassCard()
+        .padding(18)
+        .background {
+            ZStack {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(LinearGradient(colors: [.purple, .indigo],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                Circle()
+                    .fill(.white.opacity(0.16))
+                    .frame(width: 170, height: 170)
+                    .blur(radius: 36)
+                    .offset(x: 120, y: -70)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        .shadow(color: Color.purple.opacity(0.35), radius: 16, y: 8)
         .softAppear()
     }
 
@@ -121,12 +149,19 @@ struct AssistantView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .foregroundStyle(.white)
-                    .background(Color.accentColor,
-                                in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .background(Design.heroGradient,
+                                in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .shadow(color: Design.brandDeep.opacity(0.28), radius: 8, y: 3)
             }
             .softAppear()
         } else {
             VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    IconTile(systemImage: "sparkles", size: 26, color: .purple)
+                    Text("记物助手")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
                 Text(message.text)
                     .font(.body)
                     .textSelection(.enabled)
@@ -153,7 +188,8 @@ struct AssistantView: View {
                     MediaThumb(ref: cover)
                         .frame(width: 52, height: 52)
                 } else {
-                    IconTile(systemImage: Categories.icon(for: item.category), size: 52)
+                    IconTile(systemImage: Categories.icon(for: item.category), size: 52,
+                             color: Categories.color(for: item.category))
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name)
@@ -187,7 +223,7 @@ struct AssistantView: View {
                     .foregroundStyle(.secondary)
             }
             .padding(12)
-            .background(Color.secondary.opacity(0.08),
+            .background(Categories.color(for: item.category).opacity(0.10),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.pressable)
@@ -205,11 +241,15 @@ struct AssistantView: View {
             Button {
                 Task { await toggleVoice() }
             } label: {
-                Image(systemName: speech.isRecording ? "stop.circle.fill" : "mic.fill")
-                    .font(.title3)
-                    .foregroundStyle(speech.isRecording ? .red : Color.accentColor)
-                    .frame(width: 40, height: 40)
-                    .glassCapsule()
+                Image(systemName: speech.isRecording ? "stop.fill" : "mic.fill")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(speech.isRecording
+                                ? AnyShapeStyle(Color.red.gradient)
+                                : AnyShapeStyle(Design.heroGradient),
+                                in: Circle())
+                    .shadow(color: Design.brandDeep.opacity(0.30), radius: 8, y: 3)
             }
             .buttonStyle(.plain)
             if speech.isRecording {
@@ -236,9 +276,17 @@ struct AssistantView: View {
             .buttonStyle(.plain)
             .disabled(!canSend)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
+        .background(.ultraThinMaterial,
+                    in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
+        )
+        .shadow(color: .black.opacity(0.10), radius: 14, y: 4)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
     }
 
     private var canSend: Bool {

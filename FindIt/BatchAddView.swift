@@ -93,8 +93,7 @@ struct BatchAddView: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
             }
-            .buttonStyle(.borderedProminent)
-            .clipShape(Capsule())
+            .buttonStyle(.brandPrimary)
 
             PhotosPicker(selection: $pickerItems, maxSelectionCount: 30, matching: .images) {
                 Label("相册多选", systemImage: "photo.on.rectangle")
@@ -102,7 +101,6 @@ struct BatchAddView: View {
                     .padding(.vertical, 10)
             }
             .buttonStyle(.bordered)
-            .clipShape(Capsule())
         }
     }
 

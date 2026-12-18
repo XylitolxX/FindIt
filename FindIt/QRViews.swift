@@ -31,8 +31,10 @@ struct QRLabelView: View {
                     }
                 } label: {
                     Label(saved ? "已保存" : "保存到相册", systemImage: "square.and.arrow.down")
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 11)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.brandPrimary)
                 Button {
                     sharing = true
                 } label: {
@@ -43,6 +45,8 @@ struct QRLabelView: View {
             Spacer()
         }
         .padding(.top, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .pageGlow()
         .navigationTitle("二维码标签")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $sharing) {

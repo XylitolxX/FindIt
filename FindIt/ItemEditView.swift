@@ -80,9 +80,9 @@ struct ItemEditView: View {
                         }
                     }
                     HStack(spacing: 10) {
-                        mediaButton("拍照", "camera.fill", .cameraPhoto)
-                        mediaButton("录像", "video.fill", .cameraVideo)
-                        mediaButton("相册", "photo.on.rectangle", .library)
+                        mediaButton("拍照", "camera.fill", .cameraPhoto, .blue)
+                        mediaButton("录像", "video.fill", .cameraVideo, .red)
+                        mediaButton("相册", "photo.on.rectangle", .library, .purple)
                     }
                     .padding(.vertical, 2)
                     Button {
@@ -232,9 +232,8 @@ struct ItemEditView: View {
                         CategoryPickerView(selection: $category)
                     } label: {
                         HStack(spacing: 10) {
-                            Image(systemName: Categories.icon(for: category))
-                                .foregroundStyle(Color.accentColor)
-                                .frame(width: 28)
+                            IconTile(systemImage: Categories.icon(for: category),
+                                     size: 36, color: Categories.color(for: category))
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(category)
                                 Text(Categories.groupName(for: category))
@@ -373,16 +372,23 @@ struct ItemEditView: View {
         }
     }
 
-    private func mediaButton(_ title: String, _ icon: String, _ mode: PickerMode) -> some View {
+    private func mediaButton(_ title: String, _ icon: String,
+                             _ mode: PickerMode, _ color: Color) -> some View {
         Button {
             pickerMode = mode
         } label: {
-            Label(title, systemImage: icon)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(spacing: 6) {
+                IconTile(systemImage: icon, size: 44, color: color)
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .background(color.opacity(0.10),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
     }
 
     @ViewBuilder
@@ -798,8 +804,7 @@ struct VoiceDescribeView: View {
                 .frame(maxWidth: .infinity, minHeight: 64)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .background(Color.secondary.opacity(0.10),
-                            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .glassCard(corner: 18, tint: .purple)
 
             if let hint {
                 Text(hint)
@@ -830,7 +835,7 @@ struct VoiceDescribeView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.brandPrimary)
             .disabled(finishing || busy)
 
             HStack(spacing: 12) {
@@ -865,6 +870,7 @@ struct VoiceDescribeView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 20)
+        .pageGlow()
         .task {
             // 拍完自动开始听，真正的解放双手；没权限会在浮层里提示，可跳过
             await onStart()

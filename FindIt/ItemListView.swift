@@ -122,60 +122,6 @@ struct ItemListView: View {
                     .accessibilityLabel("记一件东西")
                 }
             }
-            .safeAreaInset(edge: .top) {
-                VStack(spacing: 8) {
-                    // 主页只留两个核心动作，一步直达：拍照记 / 说话记
-                    HStack(spacing: 12) {
-                        Button {
-                            showingPhotoAdd = true
-                        } label: {
-                            Label("拍照记", systemImage: "camera.fill")
-                                .font(.headline)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 13)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .clipShape(Capsule())
-                        Button {
-                            assistantQuestion = ""
-                            showingAssistant = true
-                        } label: {
-                            Label("说话记 / 找", systemImage: "mic.fill")
-                                .font(.headline)
-                                .foregroundStyle(Color.accentColor)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 13)
-                                .glassCapsule()
-                        }
-                        .buttonStyle(.pressable)
-                    }
-                    if !query.trimmingCharacters(in: .whitespaces).isEmpty {
-                        HStack(spacing: 10) {
-                            Button {
-                                Task { await runSemanticSearch() }
-                            } label: {
-                                Label(semanticBusy ? "AI 搜索中…" : "AI 按意思找",
-                                      systemImage: "sparkles")
-                                    .font(.subheadline.weight(.semibold))
-                            }
-                            .buttonStyle(.bordered)
-                            .clipShape(Capsule())
-                            .disabled(semanticBusy)
-                            if semanticIDs != nil {
-                                Button("清除") {
-                                    semanticIDs = nil
-                                    semanticQuery = ""
-                                }
-                                .font(.subheadline)
-                            }
-                            Spacer()
-                        }
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(.ultraThinMaterial)
-            }
             .sheet(isPresented: $showingAdd) {
                 ItemEditView()
             }
@@ -256,11 +202,48 @@ struct ItemListView: View {
 
     private var list: some View {
         List {
+            if query.isEmpty {
+                Section {
+                    heroCard
+                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
+            }
+            if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                Section {
+                    HStack(spacing: 10) {
+                        Button {
+                            Task { await runSemanticSearch() }
+                        } label: {
+                            Label(semanticBusy ? "AI 搜索中…" : "AI 按意思找",
+                                  systemImage: "sparkles")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                        }
+                        .buttonStyle(.brandPrimary)
+                        .disabled(semanticBusy)
+                        if semanticIDs != nil {
+                            Button("清除") {
+                                semanticIDs = nil
+                                semanticQuery = ""
+                            }
+                            .font(.subheadline.weight(.semibold))
+                        }
+                        Spacer()
+                    }
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
+            }
             if query.isEmpty && (!usedCategories.isEmpty || !store.rooms.isEmpty) {
                 Section {
                     categoryBar
                         .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
                         .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
             }
             if query.isEmpty && recentItems.count > 2 {
@@ -271,37 +254,49 @@ struct ItemListView: View {
                                 NavigationLink {
                                     ItemDetailView(itemID: item.id)
                                 } label: {
-                                    VStack(alignment: .leading, spacing: 8) {
+                                    VStack(alignment: .leading, spacing: 0) {
                                         if let cover = item.cover {
-                                            MediaThumb(ref: cover)
-                                                .frame(width: 104, height: 72)
+                                            MediaThumb(ref: cover, corner: 0)
+                                                .frame(width: 148, height: 96)
                                         } else {
-                                            IconTile(systemImage: Categories.icon(for: item.category),
-                                                     size: 56)
-                                                .frame(width: 104, height: 72)
+                                            ZStack {
+                                                Design.gradient(for: Categories.color(for: item.category))
+                                                Image(systemName: Categories.icon(for: item.category))
+                                                    .font(.system(size: 34, weight: .semibold))
+                                                    .foregroundStyle(.white.opacity(0.92))
+                                            }
+                                            .frame(width: 148, height: 96)
                                         }
-                                        Text(item.name)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(1)
-                                        Text(item.location.isEmpty ? item.category : item.location)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(item.name)
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(1)
+                                            Label(item.location.isEmpty ? item.category : item.location,
+                                                  systemImage: "mappin.and.ellipse")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                        .padding(10)
                                     }
-                                    .frame(width: 104, alignment: .leading)
-                                    .padding(10)
-                                    .glassCard(corner: 16)
+                                    .frame(width: 148, alignment: .leading)
+                                    .glassCard(corner: 18)
+                                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                                 }
                                 .buttonStyle(.pressable)
                             }
                         }
                         .padding(.vertical, 4)
+                        .padding(.horizontal, 16)
                     }
-                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 0))
+                    .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
                     .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                 } header: {
-                    Text("最近记物")
+                    SectionHeader(title: "最近记物")
+                        .padding(.horizontal, 4)
+                        .textCase(nil)
                 }
             }
             if !store.drafts.isEmpty && query.isEmpty {
@@ -310,9 +305,9 @@ struct ItemListView: View {
                         NavigationLink {
                             ItemEditView(existing: draft)
                         } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "tray.and.arrow.down.fill")
-                                    .foregroundStyle(.orange)
+                            HStack(spacing: 12) {
+                                IconTile(systemImage: "tray.and.arrow.down.fill",
+                                         size: 44, color: .orange)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(draft.name)
                                         .font(.subheadline.weight(.semibold))
@@ -324,22 +319,106 @@ struct ItemListView: View {
                         }
                     }
                 } header: {
-                    Text("待确认草稿（\(store.drafts.count)）")
+                    SectionHeader(title: "待确认草稿", subtitle: "\(store.drafts.count) 件拍了还没确认")
+                        .padding(.horizontal, 4)
+                        .textCase(nil)
                 }
             }
-            ForEach(Array(filtered.enumerated()), id: \.element.id) { index, item in
-                NavigationLink {
-                    ItemDetailView(itemID: item.id)
-                } label: {
-                    ItemRow(item: item)
+            Section {
+                ForEach(Array(filtered.enumerated()), id: \.element.id) { index, item in
+                    NavigationLink {
+                        ItemDetailView(itemID: item.id)
+                    } label: {
+                        ItemRow(item: item)
+                    }
+                    .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .softAppear(delay: min(Double(index) * 0.04, 0.3))
                 }
-                .softAppear(delay: min(Double(index) * 0.04, 0.3))
-            }
-            .onDelete { offsets in
-                store.delete(at: offsets, in: filtered)
+                .onDelete { offsets in
+                    store.delete(at: offsets, in: filtered)
+                }
+            } header: {
+                if query.isEmpty {
+                    SectionHeader(title: categoryFilter ?? roomFilter ?? "全部物品",
+                                  subtitle: "\(filtered.count) 件")
+                        .padding(.horizontal, 4)
+                        .textCase(nil)
+                }
             }
         }
-        .listStyle(.insetGrouped)
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .pageGlow()
+    }
+
+    /// Hero 卡：品牌渐变 + 统计 + 两个核心动作一步直达（步数不变）
+    private var heroCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("东西放哪，拍一下就记住")
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(.white)
+                    Text("已记 \(store.items.count) 件 · \(store.commonLocations.count) 个位置\(store.drafts.isEmpty ? "" : " · \(store.drafts.count) 件待确认")")
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+                Spacer()
+                Image(systemName: "shippingbox.fill")
+                    .font(.system(size: 30, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .padding(10)
+                    .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            HStack(spacing: 10) {
+                Button {
+                    showingPhotoAdd = true
+                } label: {
+                    Label("拍照记", systemImage: "camera.fill")
+                        .font(.headline)
+                        .foregroundStyle(Design.brandDeep)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(.white, in: Capsule())
+                }
+                .buttonStyle(.pressable)
+                Button {
+                    assistantQuestion = ""
+                    showingAssistant = true
+                } label: {
+                    Label("说话记 / 找", systemImage: "mic.fill")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(.white.opacity(0.20), in: Capsule())
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.45), lineWidth: 0.5))
+                }
+                .buttonStyle(.pressable)
+            }
+        }
+        .padding(18)
+        .background {
+            ZStack {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(Design.heroGradient)
+                Circle()
+                    .fill(.white.opacity(0.14))
+                    .frame(width: 190, height: 190)
+                    .blur(radius: 36)
+                    .offset(x: 130, y: -80)
+                Circle()
+                    .fill(Color.orange.opacity(0.28))
+                    .frame(width: 130, height: 130)
+                    .blur(radius: 40)
+                    .offset(x: -140, y: 80)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        .shadow(color: Design.brandDeep.opacity(0.35), radius: 16, y: 8)
+        .softAppear()
     }
 
     // 语音入口已合并到全局悬浮助手球（AssistantBall），此处不再重复悬浮按钮
@@ -425,7 +504,8 @@ struct ItemListView: View {
                     categoryFilter = nil
                 }
                 ForEach(usedCategories, id: \.self) { category in
-                    Chip(title: category, selected: categoryFilter == category) {
+                    Chip(title: category, selected: categoryFilter == category,
+                         dotColor: Categories.color(for: category)) {
                         categoryFilter = categoryFilter == category ? nil : category
                     }
                 }
@@ -438,41 +518,51 @@ struct ItemListView: View {
                     }
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 16)
             .padding(.vertical, 2)
         }
     }
 
     private var emptyState: some View {
-        VStack(spacing: 16) {
-            ZStack {
-                Circle()
-                    .fill(Color.accentColor.opacity(0.10))
-                    .frame(width: 132, height: 132)
-                Circle()
-                    .fill(Color.accentColor.opacity(0.07))
-                    .frame(width: 96, height: 96)
-                    .offset(x: 34, y: -22)
-                IconTile(systemImage: "shippingbox.fill", size: 76)
-                    .shadow(color: .black.opacity(0.10), radius: 14, y: 6)
+        ScrollView {
+            VStack(spacing: 20) {
+                heroCard
+                VStack(spacing: 12) {
+                    featureRow("camera.fill", .blue, "拍一下就记好",
+                               "拍下放在哪，说一句就行，不用打字")
+                    featureRow("mic.fill", .purple, "说话就能找",
+                               "问一句「护照在哪」，直接告诉你位置")
+                    featureRow("square.grid.2x2.fill", .orange, "自动归类",
+                               "证件、数码、家居…日常琐碎都有大类")
+                }
+                Button {
+                    showingPhotoAdd = true
+                } label: {
+                    Label("拍照记第一件", systemImage: "camera.fill")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                }
+                .buttonStyle(.brandPrimary)
             }
-            Text("东西放哪，记下来")
-                .font(.title3.weight(.semibold))
-            Text("拍张照片，说一句放哪了，就记好了。\n下次想不起来，问一句就能找到。")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Button {
-                showingPhotoAdd = true
-            } label: {
-                Label("拍照记第一件", systemImage: "camera.fill")
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
-            }
-            .buttonStyle(.borderedProminent)
-            .clipShape(Capsule())
+            .padding(16)
         }
-        .padding(32)
+        .pageGlow()
+    }
+
+    private func featureRow(_ icon: String, _ color: Color,
+                            _ title: String, _ subtitle: String) -> some View {
+        HStack(spacing: 14) {
+            IconTile(systemImage: icon, size: 48, color: color)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(14)
+        .glassCard(corner: 18, tint: color)
         .softAppear()
     }
 }
@@ -480,19 +570,23 @@ struct ItemListView: View {
 struct ItemRow: View {
     let item: Item
 
+    private var categoryColor: Color { Categories.color(for: item.category) }
+
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 13) {
             if let cover = item.cover {
-                MediaThumb(ref: cover)
-                    .frame(width: 56, height: 56)
+                MediaThumb(ref: cover, corner: 16)
+                    .frame(width: 62, height: 62)
             } else {
-                IconTile(systemImage: Categories.icon(for: item.category), size: 56)
+                IconTile(systemImage: Categories.icon(for: item.category),
+                         size: 62, color: categoryColor)
             }
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     Text(item.name)
                         .font(.headline)
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                     if item.quantity > 1 {
                         Text("×\(item.quantity)")
@@ -510,19 +604,29 @@ struct ItemRow: View {
                 }
                 if !item.location.isEmpty {
                     Label(item.location, systemImage: "mappin.and.ellipse")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(categoryColor)
                         .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(categoryColor.opacity(0.12), in: Capsule())
                 } else {
-                    Text(item.category)
+                    Text("还没记位置")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
+                HStack(spacing: 5) {
+                    Circle().fill(categoryColor).frame(width: 6, height: 6)
+                    Text("\(Categories.groupName(for: item.category)) · \(item.category)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
 
-            Spacer()
+            Spacer(minLength: 4)
 
-            VStack(alignment: .trailing, spacing: 4) {
+            VStack(alignment: .trailing, spacing: 5) {
                 if item.status != .inPlace {
                     Label(item.status.rawValue, systemImage: item.status.icon)
                         .font(.caption.weight(.semibold))
@@ -541,19 +645,16 @@ struct ItemRow: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.orange)
                 }
-            }
-
-            if item.media.count > 1 {
-                Text("\(item.media.count)")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(Color.secondary.opacity(0.15), in: Capsule())
-                    .foregroundStyle(.secondary)
+                if item.media.count > 1 {
+                    Label("\(item.media.count)", systemImage: "photo.on.rectangle")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
             }
         }
-        .padding(.vertical, 4)
-        .opacity(item.status == .inPlace ? 1 : 0.55)
+        .padding(12)
+        .glassCard(corner: 18, tint: categoryColor)
+        .opacity(item.status == .inPlace ? 1 : 0.6)
     }
 }
 
