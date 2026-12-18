@@ -156,6 +156,17 @@ final class Store: ObservableObject {
         ReminderService.schedule(for: updated)
     }
 
+    /// 联网恢复合并：同 ID 替换（保留服务器的 updatedAt，不触发媒体删除）、新件插入
+    func applySynced(_ item: Item) {
+        if let idx = items.firstIndex(where: { $0.id == item.id }) {
+            items[idx] = item
+        } else {
+            items.insert(item, at: 0)
+        }
+        save()
+        ReminderService.schedule(for: item)
+    }
+
     func delete(_ item: Item) {
         for ref in item.media {
             try? FileManager.default.removeItem(at: mediaURL(ref))

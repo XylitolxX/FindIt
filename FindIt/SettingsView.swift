@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @EnvironmentObject var store: Store
     @ObservedObject private var theme = ThemeSettings.shared
+    @ObservedObject private var profile = ProfileSettings.shared
+    @State private var showingProfileEdit = false
     @AppStorage(AIConfig.keyKey) private var apiKey = ""
     @AppStorage(AppearanceMode.defaultsKey) private var appearance = AppearanceMode.system.rawValue
     @AppStorage(LockConfig.enabledKey) private var lockEnabled = false
@@ -59,7 +61,7 @@ struct SettingsView: View {
                     }
                     categoryLink(icon: "externaldrive.fill", color: .orange,
                                  title: "数据与备份",
-                                 subtitle: "物品统计、备份导出和恢复",
+                                 subtitle: "物品统计、联网存储、备份导出和恢复",
                                  summary: "\(store.items.count) 件") {
                         DataSettingsView()
                     }
@@ -116,26 +118,29 @@ struct SettingsView: View {
     }
 
     private var profileHeader: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "shippingbox.fill")
-                .font(.system(size: 28, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 60, height: 60)
-                .background(.white.opacity(0.20),
-                            in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-            VStack(alignment: .leading, spacing: 3) {
-                Text("FindIt")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.white)
-                Text("已记 \(store.items.count) 件 · \(aiSummary)")
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.88))
+        Button {
+            showingProfileEdit = true
+        } label: {
+            HStack(spacing: 14) {
+                AvatarView(size: 62)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(profile.displayName)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Text(profileSubtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.88))
+                        .lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white.opacity(0.85))
             }
-            Spacer()
-            Image(systemName: "magnifyingglass")
-                .font(.title3.weight(.bold))
-                .foregroundStyle(.white.opacity(0.9))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .padding(18)
         .background {
             ZStack {
@@ -151,6 +156,18 @@ struct SettingsView: View {
         }
         .shadow(color: Design.brandDeep.opacity(0.35), radius: 16, y: 8)
         .softAppear()
+        .sheet(isPresented: $showingProfileEdit) {
+            ProfileEditView()
+        }
+    }
+
+    private var profileSubtitle: String {
+        let sig = profile.signature.trimmingCharacters(in: .whitespaces)
+        if !sig.isEmpty { return sig }
+        if profile.hasProfile {
+            return "已记 \(store.items.count) 件 · \(aiSummary)"
+        }
+        return "点头像设置名字 · 已记 \(store.items.count) 件"
     }
 }
 
@@ -455,6 +472,7 @@ struct DataSettingsView: View {
                         "\(store.totalMediaCount) 个")
                 statRow("internaldrive.fill", .gray, "占用空间", formattedBytes)
             }
+            SyncSettingsSection()
             Section {
                 Button {
                     if let dir = BackupService.makeBackup(store: store) {
@@ -552,7 +570,7 @@ struct PrivacySettingsView: View {
                 Text("打开后进 App 或查看证件/贵重物品要 Face ID（设备没设密码时自动放行，不会把自己锁在外面）。")
             }
             Section {
-                Label("记录和照片视频只存在这台手机里，不上传云端。",
+                Label("记录和照片视频默认只存在这台手机里；填了联网存储并同步时，才会传到你自己的服务器。",
                       systemImage: "iphone")
                 Label("填了 AI Key 后，拍照识别的照片、语音转写和物品清单会发到你选的服务商接口；不填 Key 完全不联网。",
                       systemImage: "network.slash")

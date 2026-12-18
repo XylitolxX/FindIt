@@ -6,6 +6,7 @@ import SwiftUI
 struct AssistantView: View {
     @EnvironmentObject var store: Store
     @ObservedObject private var theme = ThemeSettings.shared
+    @ObservedObject private var profile = ProfileSettings.shared
     /// 语音入口问句直达：打开就自动提问
     var initialQuestion: String = ""
     /// 悬浮球长按/摇一摇/唤醒词呼出：打开就开始听
@@ -104,7 +105,7 @@ struct AssistantView: View {
                     .background(.white.opacity(0.20),
                                 in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("懒得翻就问我")
+                    Text(profile.hasProfile ? "\(profile.displayName)，懒得翻就问我" : "懒得翻就问我")
                         .font(.title3.weight(.bold))
                         .foregroundStyle(.white)
                     Text("说一句，我直接告诉你在哪")

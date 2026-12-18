@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var lock: AppLock
+    @EnvironmentObject var store: Store
     @ObservedObject private var theme = ThemeSettings.shared
     @Environment(\.scenePhase) var scenePhase
 
@@ -99,6 +100,7 @@ struct ContentView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
+                SyncManager.shared.autoBackupIfNeeded(store: store)
                 lock.lockIfNeeded()
                 if wakeSpeech.isRecording { wakeSpeech.stop() }
             } else if phase == .active {
