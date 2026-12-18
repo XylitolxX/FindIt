@@ -10,20 +10,45 @@ final class ProfileSettings: ObservableObject {
     static let shared = ProfileSettings()
     static let nicknameKey = "profile.nickname"
 
+    /// 当前用户昵称（存用户清单 users.json，改动同步回去）
     @Published var nickname: String {
-        didSet { UserDefaults.standard.set(nickname, forKey: Self.nicknameKey) }
+        didSet {
+            guard !suppressSync else { return }
+            UserManager.shared.updateNickname(nickname, for: currentUserID)
+        }
     }
     @Published var avatarImage: UIImage?
 
+    private var currentUserID: UUID
+    private var suppressSync = false
+
     private var avatarURL: URL {
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        return docs.appendingPathComponent("avatar.jpg")
+        UserStore.directory(for: currentUserID).appendingPathComponent("avatar.jpg")
     }
 
     private init() {
-        nickname = UserDefaults.standard.string(forKey: Self.nicknameKey) ?? ""
+        let user = UserStore.currentUser()
+        currentUserID = user.id
+        nickname = user.nickname
         if let data = try? Data(contentsOf: avatarURL) {
             avatarImage = UIImage(data: data)
+        }
+    }
+
+    /// 切换用户：头像昵称换成该用户的
+    func bind(user: UserProfile) {
+        currentUserID = user.id
+        suppressSync = true
+        nickname = user.nickname
+        suppressSync = false
+        reloadAvatar()
+    }
+
+    func reloadAvatar() {
+        if let data = try? Data(contentsOf: avatarURL) {
+            avatarImage = UIImage(data: data)
+        } else {
+            avatarImage = nil
         }
     }
 
@@ -36,18 +61,20 @@ final class ProfileSettings: ObservableObject {
         !nickname.trimmingCharacters(in: .whitespaces).isEmpty || avatarImage != nil
     }
 
-    /// 方形裁剪 + 压缩后存本地
+    /// 方形裁剪 + 压缩后存当前用户目录
     func setAvatar(_ image: UIImage) {
         let square = image.squareCropped(maxDimension: 512)
         avatarImage = square
         if let data = square.jpegData(compressionQuality: 0.88) {
             try? data.write(to: avatarURL, options: .atomic)
         }
+        UserManager.shared.avatarVersion += 1
     }
 
     func removeAvatar() {
         avatarImage = nil
         try? FileManager.default.removeItem(at: avatarURL)
+        UserManager.shared.avatarVersion += 1
     }
 
     /// 备份用头像数据（没头像返回 nil）
@@ -150,12 +177,23 @@ struct AvatarPicker: UIViewControllerRepresentable {
     }
 }
 
-/// 编辑资料页（我的页头部点进）
+/// 编辑资料页（切换用户页点铅笔进，可编辑任意用户）
 struct ProfileEditView: View {
-    @ObservedObject private var profile = ProfileSettings.shared
+    let user: UserProfile
+    @ObservedObject private var manager = UserManager.shared
     @Environment(\.dismiss) private var dismiss
+    @State private var nickname: String
     @State private var pickerSource: UIImagePickerController.SourceType?
     @State private var showingSourceMenu = false
+
+    init(user: UserProfile) {
+        self.user = user
+        _nickname = State(initialValue: user.nickname)
+    }
+
+    private var liveUser: UserProfile {
+        manager.users.first(where: { $0.id == user.id }) ?? user
+    }
 
     var body: some View {
         NavigationStack {
@@ -166,7 +204,7 @@ struct ProfileEditView: View {
                             showingSourceMenu = true
                         } label: {
                             ZStack(alignment: .bottomTrailing) {
-                                AvatarView(size: 96)
+                                UserAvatarView(user: liveUser, size: 96)
                                 Image(systemName: "camera.fill")
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(.white)
@@ -177,7 +215,7 @@ struct ProfileEditView: View {
                             }
                         }
                         .buttonStyle(.plain)
-                        Text(profile.hasProfile ? "点头像换一张" : "点头像设置一张")
+                        Text("点头像换一张")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -186,17 +224,23 @@ struct ProfileEditView: View {
                     .listRowBackground(Color.clear)
                 }
                 Section {
-                    TextField("名字", text: $profile.nickname)
+                    TextField("名字", text: $nickname)
                         .textInputAutocapitalization(.never)
+                        .onChange(of: nickname) { _, value in
+                            manager.updateNickname(value, for: user.id)
+                            if user.id == manager.currentID {
+                                ProfileSettings.shared.bind(user: liveUser)
+                            }
+                        }
                 } header: {
                     Text("名字")
                 } footer: {
-                    Text("头像和名字只存在这台手机里，不联网、不上传。名字会显示在「我的」页，助手也会用名字跟你打招呼。")
+                    Text("头像和名字只存在这台手机里，不联网、不上传。每个用户分开存，切换用户时各显示各的。")
                 }
-                if profile.avatarImage != nil {
+                if UserStore.avatarImage(for: user.id) != nil {
                     Section {
                         Button(role: .destructive) {
-                            profile.removeAvatar()
+                            manager.removeAvatar(for: user.id)
                         } label: {
                             Label("移除头像", systemImage: "trash")
                         }
@@ -224,7 +268,7 @@ struct ProfileEditView: View {
                 set: { pickerSource = $0?.source }
             )) { box in
                 AvatarPicker(source: box.source) { image in
-                    profile.setAvatar(image)
+                    manager.setAvatar(image, for: user.id)
                 }
                 .ignoresSafeArea()
             }
@@ -359,11 +403,18 @@ final class SyncManager: ObservableObject {
         return url
     }
 
-    /// path 形如 "backup.json" / "Media/xxx.jpg"；WebDAV 放在 FindIt/ 文件夹下
-    private func request(path: String, method: String) throws -> URLRequest {
+    /// path 形如 "backup.json" / "Media/xxx.jpg"。
+    /// scoped=true 时放在当前用户文件夹 FindIt/Users/<用户ID>/ 下（多用户隔离）；
+    /// scoped=false 是旧版根目录路径（恢复旧备份兜底）。
+    private func request(path: String, method: String,
+                         scoped: Bool = true) throws -> URLRequest {
         var url = try baseURL()
         if SyncConfig.mode == .webdav {
             url = url.appendingPathComponent("FindIt")
+        }
+        if scoped {
+            url = url.appendingPathComponent("Users")
+                .appendingPathComponent(UserManager.shared.currentID.uuidString)
         }
         for part in path.split(separator: "/") {
             url = url.appendingPathComponent(String(part))
@@ -394,8 +445,9 @@ final class SyncManager: ObservableObject {
 
     private func ensureFolders() async {
         guard SyncConfig.mode == .webdav else { return }
-        for path in ["", "Media"] {
-            if let req = try? request(path: path, method: "MKCOL") {
+        let uid = UserManager.shared.currentID.uuidString
+        for path in ["", "Users", "Users/\(uid)", "Users/\(uid)/Media"] {
+            if let req = try? request(path: path, method: "MKCOL", scoped: false) {
                 _ = try? await send(req)
             }
         }
@@ -461,7 +513,14 @@ final class SyncManager: ObservableObject {
         defer { isSyncing = false }
         statusText = "正在从服务器恢复…"
 
-        let (data, code) = try await send(request(path: "backup.json", method: "GET"))
+        var scoped = true
+        var (data, code) = try await send(request(path: "backup.json", method: "GET"))
+        if code == 404 {
+            // 旧版备份在根目录，兜底读一次（恢复到当前用户）
+            scoped = false
+            (data, code) = try await send(
+                request(path: "backup.json", method: "GET", scoped: false))
+        }
         if code == 404 { throw SyncError.noRemoteBackup }
         guard (200...299).contains(code) else { throw SyncError.http(code, "下载 backup.json") }
         let decoder = JSONDecoder()
@@ -477,7 +536,8 @@ final class SyncManager: ObservableObject {
                 let dest = store.mediaURL(ref)
                 if !FileManager.default.fileExists(atPath: dest.path) {
                     if let (mediaData, mediaCode) = try? await send(
-                        request(path: "Media/\(ref.filename)", method: "GET")),
+                        request(path: "Media/\(ref.filename)", method: "GET",
+                                scoped: scoped)),
                        (200...299).contains(mediaCode) {
                         try? mediaData.write(to: dest, options: .atomic)
                     }
@@ -488,14 +548,14 @@ final class SyncManager: ObservableObject {
         }
         // 头像/昵称/主题（服务器旧备份没有 manifest 就跳过）
         if let (manifestData, manifestCode) = try? await send(
-            request(path: "manifest.json", method: "GET")),
+            request(path: "manifest.json", method: "GET", scoped: scoped)),
            (200...299).contains(manifestCode),
            let manifest = try? decoder.decode(
             BackupService.Manifest.self, from: manifestData) {
             var avatarData: Data?
             if manifest.hasAvatar == true,
                let (data, avatarCode) = try? await send(
-                request(path: "avatar.jpg", method: "GET")),
+                request(path: "avatar.jpg", method: "GET", scoped: scoped)),
                (200...299).contains(avatarCode) {
                 avatarData = data
             }
@@ -589,7 +649,7 @@ struct SyncSettingsSection: View {
         } header: {
             Text("联网存储（可选）")
         } footer: {
-            Text("本地存储为主，不填这里完全不联网。侧载签名没有 iCloud 权限，所以不做假 iCloud 同步；联网备份走你自己的 WebDAV（坚果云、自建 Nextcloud 等）或自定义服务器，物品数据、照片视频、头像昵称和调色主题传到服务器的 FindIt 文件夹（AI Key 不随备份走）。恢复时按更新时间合并，本地更新的不会被覆盖。自动备份在 App 切到后台时进行。密码/令牌存系统 Keychain，不明文保存。")
+            Text("本地存储为主，不填这里完全不联网。侧载签名没有 iCloud 权限，所以不做假 iCloud 同步；联网备份走你自己的 WebDAV（坚果云、自建 Nextcloud 等）或自定义服务器，当前用户的物品数据、照片视频、头像昵称和调色主题传到服务器的 FindIt/Users/该用户 文件夹，各用户分开（AI Key 不随备份走）。恢复时按更新时间合并，本地更新的不会被覆盖。自动备份在 App 切到后台时进行。密码/令牌存系统 Keychain，不明文保存。")
         }
         .onAppear {
             secret = KeychainStore.load(account: SyncConfig.secretAccount)

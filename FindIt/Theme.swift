@@ -405,37 +405,133 @@ extension ThemePreset {
     ]
 }
 
-/// 主题存储：本地 UserDefaults，改动即时发布，根视图观察后全 App 重绘
+/// 每用户主题快照（存该用户目录 settings.json，多用户隔离）
+struct ThemeSnapshot: Codable {
+    var presetName: String
+    var brandHex: String
+    var heroEndHex: String
+    var buttonHex: String
+    var accentHex: String
+    var categorySchemeRaw: String
+    var glowIntensity: Double
+    var cardCorner: Double
+    var shadowIntensity: Double
+    var appearanceRaw: String
+
+    static var `default`: ThemeSnapshot {
+        let p = ThemePreset.all[0]
+        return ThemeSnapshot(presetName: p.name, brandHex: p.brand,
+                             heroEndHex: p.heroEnd, buttonHex: p.button,
+                             accentHex: p.accent,
+                             categorySchemeRaw: p.categoryScheme.rawValue,
+                             glowIntensity: p.glow, cardCorner: p.corner,
+                             shadowIntensity: p.shadow,
+                             appearanceRaw: AppearanceMode.system.rawValue)
+    }
+}
+
+/// 主题存储：按用户存 settings.json，改动即时发布，根视图观察后全 App 重绘。
+/// 切换用户时 bind 到该用户目录；首个用户继承旧版 UserDefaults 主题。
 final class ThemeSettings: ObservableObject {
     static let shared = ThemeSettings()
 
-    @Published var presetName: String { didSet { save("theme_preset", presetName) } }
-    @Published var brandHex: String { didSet { save("theme_brand", brandHex) } }
-    @Published var heroEndHex: String { didSet { save("theme_hero_end", heroEndHex) } }
-    @Published var buttonHex: String { didSet { save("theme_button", buttonHex) } }
-    @Published var accentHex: String { didSet { save("theme_accent", accentHex) } }
-    @Published var categorySchemeRaw: String { didSet { save("theme_category_scheme", categorySchemeRaw) } }
-    @Published var glowIntensity: Double { didSet { save("theme_glow", glowIntensity) } }
-    @Published var cardCorner: Double { didSet { save("theme_corner", cardCorner) } }
-    @Published var shadowIntensity: Double { didSet { save("theme_shadow", shadowIntensity) } }
+    @Published var presetName: String { didSet { persist() } }
+    @Published var brandHex: String { didSet { persist() } }
+    @Published var heroEndHex: String { didSet { persist() } }
+    @Published var buttonHex: String { didSet { persist() } }
+    @Published var accentHex: String { didSet { persist() } }
+    @Published var categorySchemeRaw: String { didSet { persist() } }
+    @Published var glowIntensity: Double { didSet { persist() } }
+    @Published var cardCorner: Double { didSet { persist() } }
+    @Published var shadowIntensity: Double { didSet { persist() } }
+    @Published var appearanceRaw: String { didSet { persist() } }
+
+    private var settingsURL: URL
+    private var suppressPersist = false
 
     private init() {
-        let d = UserDefaults.standard
-        let fallback = ThemePreset.all[0]
-        presetName = d.string(forKey: "theme_preset") ?? fallback.name
-        brandHex = d.string(forKey: "theme_brand") ?? fallback.brand
-        heroEndHex = d.string(forKey: "theme_hero_end") ?? fallback.heroEnd
-        buttonHex = d.string(forKey: "theme_button") ?? fallback.button
-        accentHex = d.string(forKey: "theme_accent") ?? fallback.accent
-        categorySchemeRaw = d.string(forKey: "theme_category_scheme")
-            ?? fallback.categoryScheme.rawValue
-        glowIntensity = d.object(forKey: "theme_glow") as? Double ?? fallback.glow
-        cardCorner = d.object(forKey: "theme_corner") as? Double ?? fallback.corner
-        shadowIntensity = d.object(forKey: "theme_shadow") as? Double ?? fallback.shadow
+        let dir = UserStore.currentDirectory()
+        settingsURL = dir.appendingPathComponent("settings.json")
+        if let snapshot = Self.loadSnapshot(from: dir) {
+            presetName = snapshot.presetName
+            brandHex = snapshot.brandHex
+            heroEndHex = snapshot.heroEndHex
+            buttonHex = snapshot.buttonHex
+            accentHex = snapshot.accentHex
+            categorySchemeRaw = snapshot.categorySchemeRaw
+            glowIntensity = snapshot.glowIntensity
+            cardCorner = snapshot.cardCorner
+            shadowIntensity = snapshot.shadowIntensity
+            appearanceRaw = snapshot.appearanceRaw
+        } else {
+            // 首个用户：继承旧版单用户主题（UserDefaults），之后写进他的目录
+            let d = UserDefaults.standard
+            let fallback = ThemePreset.all[0]
+            presetName = d.string(forKey: "theme_preset") ?? fallback.name
+            brandHex = d.string(forKey: "theme_brand") ?? fallback.brand
+            heroEndHex = d.string(forKey: "theme_hero_end") ?? fallback.heroEnd
+            buttonHex = d.string(forKey: "theme_button") ?? fallback.button
+            accentHex = d.string(forKey: "theme_accent") ?? fallback.accent
+            categorySchemeRaw = d.string(forKey: "theme_category_scheme")
+                ?? fallback.categoryScheme.rawValue
+            glowIntensity = d.object(forKey: "theme_glow") as? Double ?? fallback.glow
+            cardCorner = d.object(forKey: "theme_corner") as? Double ?? fallback.corner
+            shadowIntensity = d.object(forKey: "theme_shadow") as? Double ?? fallback.shadow
+            appearanceRaw = d.string(forKey: AppearanceMode.defaultsKey)
+                ?? AppearanceMode.system.rawValue
+            persist()
+        }
     }
 
-    private func save(_ key: String, _ value: Any) {
-        UserDefaults.standard.set(value, forKey: key)
+    var snapshot: ThemeSnapshot {
+        ThemeSnapshot(presetName: presetName, brandHex: brandHex,
+                      heroEndHex: heroEndHex, buttonHex: buttonHex,
+                      accentHex: accentHex, categorySchemeRaw: categorySchemeRaw,
+                      glowIntensity: glowIntensity, cardCorner: cardCorner,
+                      shadowIntensity: shadowIntensity, appearanceRaw: appearanceRaw)
+    }
+
+    private func persist() {
+        guard !suppressPersist else { return }
+        if let data = try? JSONEncoder().encode(snapshot) {
+            try? data.write(to: settingsURL, options: .atomic)
+        }
+    }
+
+    static func loadSnapshot(from dir: URL) -> ThemeSnapshot? {
+        let url = dir.appendingPathComponent("settings.json")
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(ThemeSnapshot.self, from: data)
+    }
+
+    static func writeSnapshot(_ snapshot: ThemeSnapshot, to dir: URL) {
+        if let data = try? JSONEncoder().encode(snapshot) {
+            try? data.write(to: dir.appendingPathComponent("settings.json"),
+                            options: .atomic)
+        }
+    }
+
+    static func writeDefaultSnapshot(to dir: URL) {
+        writeSnapshot(.default, to: dir)
+    }
+
+    /// 切换用户：读该用户主题；没存过就用默认（不继承上一个用户的）
+    func bind(directory dir: URL) {
+        settingsURL = dir.appendingPathComponent("settings.json")
+        let snapshot = Self.loadSnapshot(from: dir) ?? .default
+        suppressPersist = true
+        presetName = snapshot.presetName
+        brandHex = snapshot.brandHex
+        heroEndHex = snapshot.heroEndHex
+        buttonHex = snapshot.buttonHex
+        accentHex = snapshot.accentHex
+        categorySchemeRaw = snapshot.categorySchemeRaw
+        glowIntensity = snapshot.glowIntensity
+        cardCorner = snapshot.cardCorner
+        shadowIntensity = snapshot.shadowIntensity
+        appearanceRaw = snapshot.appearanceRaw
+        suppressPersist = false
+        persist()
     }
 
     var brandColor: Color { Color(hex: brandHex) }

@@ -8,18 +8,34 @@ final class Store: ObservableObject {
     @Published var manualLocations: [String] = []
     @Published var customCategories: [String] = []
 
-    private let fileURL: URL
-    private let locationsURL: URL
-    private let categoriesURL: URL
-    let mediaDir: URL
+    private var fileURL: URL
+    private var locationsURL: URL
+    private var categoriesURL: URL
+    private(set) var mediaDir: URL
 
     init() {
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        fileURL = docs.appendingPathComponent("findit.json")
-        locationsURL = docs.appendingPathComponent("locations.json")
-        categoriesURL = docs.appendingPathComponent("categories.json")
-        mediaDir = docs.appendingPathComponent("Media", isDirectory: true)
+        // 当前用户的独立目录（首次启动先迁移旧单用户数据）
+        let dir = UserStore.currentDirectory()
+        fileURL = dir.appendingPathComponent("findit.json")
+        locationsURL = dir.appendingPathComponent("locations.json")
+        categoriesURL = dir.appendingPathComponent("categories.json")
+        mediaDir = dir.appendingPathComponent("Media", isDirectory: true)
         try? FileManager.default.createDirectory(at: mediaDir, withIntermediateDirectories: true)
+        load()
+        loadLocations()
+        loadCategories()
+    }
+
+    /// 切换用户：换目录重读物品/位置/分类，媒体目录随之隔离
+    func reload(directory dir: URL) {
+        fileURL = dir.appendingPathComponent("findit.json")
+        locationsURL = dir.appendingPathComponent("locations.json")
+        categoriesURL = dir.appendingPathComponent("categories.json")
+        mediaDir = dir.appendingPathComponent("Media", isDirectory: true)
+        try? FileManager.default.createDirectory(at: mediaDir, withIntermediateDirectories: true)
+        items = []
+        manualLocations = []
+        customCategories = []
         load()
         loadLocations()
         loadCategories()

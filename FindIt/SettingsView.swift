@@ -8,9 +8,8 @@ struct SettingsView: View {
     @EnvironmentObject var store: Store
     @ObservedObject private var theme = ThemeSettings.shared
     @ObservedObject private var profile = ProfileSettings.shared
-    @State private var showingProfileEdit = false
+    @State private var showingUserSwitch = false
     @AppStorage(AIConfig.keyKey) private var apiKey = ""
-    @AppStorage(AppearanceMode.defaultsKey) private var appearance = AppearanceMode.system.rawValue
     @AppStorage(LockConfig.enabledKey) private var lockEnabled = false
 
     var body: some View {
@@ -25,7 +24,7 @@ struct SettingsView: View {
                     categoryLink(icon: "paintpalette.fill", color: Design.brand,
                                  title: "外观与个性化",
                                  subtitle: "深浅模式、调色盘、预设主题",
-                                 summary: "\(appearance) · \(theme.presetName)") {
+                                 summary: "\(theme.appearanceRaw) · \(theme.presetName)") {
                         AppearanceSettingsView()
                     }
                     categoryLink(icon: "sparkles", color: .purple,
@@ -94,7 +93,7 @@ struct SettingsView: View {
 
     private var profileHeader: some View {
         Button {
-            showingProfileEdit = true
+            showingUserSwitch = true
         } label: {
             HStack(spacing: 16) {
                 AvatarView(size: 84)
@@ -109,7 +108,7 @@ struct SettingsView: View {
                         .lineLimit(1)
                 }
                 Spacer()
-                Image(systemName: "chevron.right")
+                Image(systemName: "chevron.up.chevron.down")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(.tertiary)
             }
@@ -119,16 +118,13 @@ struct SettingsView: View {
         .padding(20)
         .glassCard(corner: 28)
         .softAppear()
-        .sheet(isPresented: $showingProfileEdit) {
-            ProfileEditView()
+        .sheet(isPresented: $showingUserSwitch) {
+            UserSwitchView()
         }
     }
 
     private var profileSubtitle: String {
-        if profile.hasProfile {
-            return "已记 \(store.items.count) 件"
-        }
-        return "点头像设置名字 · 已记 \(store.items.count) 件"
+        "已记 \(store.items.count) 件 · 点按切换用户"
     }
 }
 
@@ -144,12 +140,11 @@ func settingRowLabel(_ icon: String, _ color: Color, _ title: String) -> some Vi
 
 struct AppearanceSettingsView: View {
     @ObservedObject private var theme = ThemeSettings.shared
-    @AppStorage(AppearanceMode.defaultsKey) private var appearance = AppearanceMode.system.rawValue
 
     var body: some View {
         List {
             Section {
-                Picker("外观", selection: $appearance) {
+                Picker("外观", selection: $theme.appearanceRaw) {
                     ForEach(AppearanceMode.allCases) { mode in
                         Label(mode.rawValue, systemImage: mode.icon).tag(mode.rawValue)
                     }
@@ -427,7 +422,7 @@ struct DataSettingsView: View {
 
     var body: some View {
         List {
-            Section("我的物品") {
+            Section("当前用户物品") {
                 statRow("shippingbox.fill", .blue, "已记录物品", "\(store.items.count) 件")
                 statRow("photo.on.rectangle.angled", .purple, "照片和视频",
                         "\(store.totalMediaCount) 个")
@@ -443,7 +438,17 @@ struct DataSettingsView: View {
                     }
                 } label: {
                     settingRowLabel("externaldrive.badge.timemachine", .orange,
-                                    "备份导出（JSON+媒体）")
+                                    "备份当前用户")
+                }
+                Button {
+                    if let dir = BackupService.makeAllUsersBackup(store: store) {
+                        shareItems = [dir]
+                    } else {
+                        alertMessage = "备份导出失败，稍后再试。"
+                    }
+                } label: {
+                    settingRowLabel("person.2.fill", .purple,
+                                    "备份全部用户")
                 }
                 Button {
                     showingImporter = true
@@ -454,7 +459,7 @@ struct DataSettingsView: View {
             } header: {
                 Text("备份")
             } footer: {
-                Text("备份含物品、媒体、头像、昵称和调色主题（AI Key 不导出），重装 App 后选备份文件夹导入即可恢复。建议存到「文件」或发到电脑留底。搬家导出在「收纳」页。记录和照片视频默认只存在这台手机里，删掉 App 数据会一起没，记得定期备份。")
+                Text("备份含物品、媒体、头像、昵称和调色主题（AI Key 不导出）。「备份全部用户」含所有人的数据，导入时按用户对应恢复；单用户备份导入到当前用户。重装 App 后选备份文件夹导入即可恢复。建议存到「文件」或发到电脑留底。搬家导出在「收纳」页。记录和照片视频默认只存在这台手机里，删掉 App 数据会一起没，记得定期备份。")
             }
         }
         .scrollContentBackground(.hidden)
@@ -472,10 +477,12 @@ struct DataSettingsView: View {
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.folder]) { result in
             switch result {
             case .success(let url):
-                if let count = BackupService.importBackup(from: url, store: store) {
-                    alertMessage = "导入完成，共 \(count) 件。"
+                if let count = BackupService.importAllUsersBackup(from: url, store: store) {
+                    alertMessage = "全部用户导入完成，共 \(count) 件，各用户数据已对应恢复。"
+                } else if let count = BackupService.importBackup(from: url, store: store) {
+                    alertMessage = "导入完成，共 \(count) 件，已恢复到当前用户。"
                 } else {
-                    alertMessage = "没找到 backup.json，请选FindIt 导出的备份文件夹。"
+                    alertMessage = "没找到备份文件，请选 FindIt 导出的备份文件夹。"
                 }
             case .failure:
                 alertMessage = "导入取消或失败。"
