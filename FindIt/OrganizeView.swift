@@ -148,46 +148,80 @@ struct OrganizeView: View {
                     .padding(14)
                     .glassCard(corner: 16)
             } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(store.commonLocations.enumerated()), id: \.element) { index, location in
-                        HStack(spacing: 10) {
-                            NavigationLink {
-                                BoxItemsView(location: location)
-                            } label: {
+                // 位置层级可视化：房间大字分组，柜子/抽屉缩进挂在连接线下，
+                // 一眼看清「房间 > 柜子 > 抽屉」的收纳地图
+                VStack(spacing: 14) {
+                    ForEach(locationTree, id: \.room) { node in
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack(spacing: 10) {
+                                Text(node.room)
+                                    .font(.title3.weight(.bold))
+                                    .foregroundStyle(.primary)
+                                Text("\(node.totalCount) 件")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color.primary.opacity(0.06), in: Capsule())
+                                Spacer()
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.top, 14)
+                            .padding(.bottom, 6)
+                            ForEach(Array(node.entries.enumerated()), id: \.element) { index, location in
                                 HStack(spacing: 10) {
-                                    IconTile(systemImage: "mappin.and.ellipse",
-                                             size: 34, color: .orange)
-                                    Text(location)
-                                        .foregroundStyle(.primary)
-                                    Spacer()
-                                    Text("\(store.items(atLocation: location).count) 件")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                    // 连接线 + 节点圆点
+                                    ZStack(alignment: .top) {
+                                        Rectangle()
+                                            .fill(Color.primary.opacity(0.12))
+                                            .frame(width: 1.5)
+                                            .frame(maxHeight: .infinity)
+                                        Circle()
+                                            .fill(Design.brand)
+                                            .frame(width: 8, height: 8)
+                                            .padding(.top, 16)
+                                    }
+                                    .frame(width: 14)
+                                    NavigationLink {
+                                        BoxItemsView(location: location)
+                                    } label: {
+                                        HStack(spacing: 8) {
+                                            Text(locationLabel(location, room: node.room))
+                                                .foregroundStyle(.primary)
+                                                .multilineTextAlignment(.leading)
+                                            Spacer()
+                                            Text("\(store.items(atLocation: location).count) 件")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        .contentShape(Rectangle())
+                                    }
+                                    NavigationLink {
+                                        QRLabelView(location: location)
+                                    } label: {
+                                        Image(systemName: "qrcode")
+                                            .foregroundStyle(Design.brand)
+                                    }
+                                    if store.manualLocations.contains(location) {
+                                        Button(role: .destructive) {
+                                            store.removeManualLocation(location)
+                                        } label: {
+                                            Image(systemName: "minus.circle.fill")
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 9)
+                                if index < node.entries.count - 1 {
+                                    Divider().padding(.leading, 46)
                                 }
                             }
-                            NavigationLink {
-                                QRLabelView(location: location)
-                            } label: {
-                                Image(systemName: "qrcode")
-                                    .foregroundStyle(Design.brand)
-                            }
-                            if store.manualLocations.contains(location) {
-                                Button(role: .destructive) {
-                                    store.removeManualLocation(location)
-                                } label: {
-                                    Image(systemName: "minus.circle.fill")
-                                }
-                                .buttonStyle(.plain)
-                            }
+                            Color.clear.frame(height: 8)
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 11)
-                        if index < store.commonLocations.count - 1 {
-                            Divider().padding(.leading, 14)
-                        }
+                        .glassCard(corner: 22)
                     }
                 }
-                .glassCard(corner: 16)
             }
             HStack(spacing: 10) {
                 TextField("添加常用位置，比如：储物间>货架", text: $newLocation)
@@ -203,6 +237,38 @@ struct OrganizeView: View {
             }
         }
         .softAppear(delay: 0.1)
+    }
+
+    private struct LocationNode {
+        let room: String
+        let entries: [String]
+        var totalCount: Int
+    }
+
+    /// 常用位置按房间分组（第一段是房间，其余是柜子/抽屉层级）
+    private var locationTree: [LocationNode] {
+        var order: [String] = []
+        var map: [String: [String]] = [:]
+        for location in store.commonLocations {
+            let room = location.split(whereSeparator: { ">／/·".contains($0) })
+                .first.map { $0.trimmingCharacters(in: .whitespaces) } ?? location
+            if map[room] == nil { order.append(room) }
+            map[room, default: []].append(location)
+        }
+        return order.map { room in
+            let entries = map[room] ?? []
+            let total = entries.reduce(0) { $0 + store.items(atLocation: $1).count }
+            return LocationNode(room: room, entries: entries, totalCount: total)
+        }
+    }
+
+    /// 子层级文案：去掉房间前缀，只留「柜子 > 抽屉」；只有房间时显示「整个房间」
+    private func locationLabel(_ location: String, room: String) -> String {
+        let parts = location.split(whereSeparator: { ">／/·".contains($0) })
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        if parts.count <= 1 { return "整个\(room)" }
+        return parts.dropFirst().joined(separator: " › ")
     }
 
     private var exportSection: some View {

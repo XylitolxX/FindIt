@@ -72,11 +72,15 @@ struct SettingsView: View {
         NavigationLink {
             destination()
         } label: {
-            HStack(spacing: 14) {
-                IconTile(systemImage: icon, size: 42, color: color)
-                VStack(alignment: .leading, spacing: 2) {
+            // 纯文字分组大留白（参考图二）：无彩色图标砖，
+            // 左侧一枚小主题色圆点，右侧当前值
+            HStack(spacing: 12) {
+                Circle()
+                    .fill(color)
+                    .frame(width: 10, height: 10)
+                VStack(alignment: .leading, spacing: 3) {
                     Text(title)
-                        .font(.body.weight(.semibold))
+                        .font(.body)
                         .foregroundStyle(.primary)
                     Text(subtitle)
                         .font(.caption)
@@ -87,7 +91,8 @@ struct SettingsView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
         }
     }
 
@@ -128,12 +133,15 @@ struct SettingsView: View {
     }
 }
 
-/// 设置行小图标 + 标题（二级页共用）
+/// 设置行：纯文字 + 小色点（二级页共用，与我的页同一干净风格）
 func settingRowLabel(_ icon: String, _ color: Color, _ title: String) -> some View {
     HStack(spacing: 12) {
-        IconTile(systemImage: icon, size: 30, color: color)
+        Circle()
+            .fill(color)
+            .frame(width: 9, height: 9)
         Text(title).foregroundStyle(.primary)
     }
+    .padding(.vertical, 4)
 }
 
 // MARK: - 二级：外观与个性化
@@ -160,8 +168,9 @@ struct AppearanceSettingsView: View {
                     PersonalizeView()
                 } label: {
                     HStack(spacing: 12) {
-                        IconTile(systemImage: "paintpalette.fill",
-                                 size: 34, color: Design.brand)
+                        Circle()
+                            .fill(Design.brand)
+                            .frame(width: 10, height: 10)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("个性化调色")
                                 .foregroundStyle(.primary)
@@ -217,7 +226,7 @@ struct AISettingsView: View {
                     ProviderListView()
                 } label: {
                     HStack(spacing: 12) {
-                        IconTile(systemImage: "cpu.fill", size: 30, color: .purple)
+                        Circle().fill(.purple).frame(width: 10, height: 10)
                         Text("AI 服务商").foregroundStyle(.primary)
                         Spacer()
                         Text(providerName)
@@ -237,6 +246,7 @@ struct AISettingsView: View {
                 Toggle(isOn: $visionSupported) {
                     settingRowLabel("eye.fill", .teal, "当前模型支持看图（拍照识别）")
                 }
+                .tint(.green)
                 LabeledContent("状态", value: apiKey.trimmingCharacters(in: .whitespaces).isEmpty
                                ? "未填 Key，AI 功能不可用" : "已填写，可用 AI 功能")
             } header: {
@@ -252,7 +262,7 @@ struct AISettingsView: View {
                     LanguageListView()
                 } label: {
                     HStack(spacing: 12) {
-                        IconTile(systemImage: "waveform", size: 30, color: .pink)
+                        Circle().fill(.pink).frame(width: 10, height: 10)
                         Text("语音识别语言").foregroundStyle(.primary)
                         Spacer()
                         Text(SpeechLanguage(rawValue: speechLocale)?.label ?? speechLocale)
@@ -267,12 +277,15 @@ struct AISettingsView: View {
 
             Section {
                 Toggle(isOn: $ballEnabled) { settingRowLabel("sparkles", .purple, "悬浮助手球") }
+                .tint(.green)
                 Toggle(isOn: $shakeEnabled) {
                     settingRowLabel("iphone.radiowaves.left.and.right", .blue, "摇一摇呼出助手")
                 }
+                .tint(.green)
                 Toggle(isOn: $wakeWordEnabled) {
                     settingRowLabel("waveform", .pink, "唤醒词「FindIt FindIt」")
                 }
+                .tint(.green)
             } header: {
                 Text("悬浮助手")
             } footer: {
@@ -313,7 +326,7 @@ struct ProviderListView: View {
                         select(preset)
                     } label: {
                         HStack(spacing: 12) {
-                            IconTile(systemImage: "cpu.fill", size: 34, color: .purple)
+                            Circle().fill(.purple).frame(width: 10, height: 10)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(preset.name)
                                     .foregroundStyle(.primary)
@@ -335,8 +348,7 @@ struct ProviderListView: View {
                     providerID = AIProviders.customID
                 } label: {
                     HStack(spacing: 12) {
-                        IconTile(systemImage: "slider.horizontal.3",
-                                 size: 34, color: .gray)
+                        Circle().fill(.gray).frame(width: 10, height: 10)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("自定义")
                                 .foregroundStyle(.primary)
@@ -383,8 +395,7 @@ struct LanguageListView: View {
                         if language.isSupported { speechLocale = language.rawValue }
                     } label: {
                         HStack(spacing: 12) {
-                            IconTile(systemImage: "character.bubble.fill",
-                                     size: 30, color: .pink)
+                            Circle().fill(.pink).frame(width: 10, height: 10)
                             Text(language.label)
                                 .foregroundStyle(language.isSupported ? .primary : .secondary)
                             Spacer()
@@ -501,7 +512,7 @@ struct DataSettingsView: View {
     private func statRow(_ icon: String, _ color: Color,
                          _ title: String, _ value: String) -> some View {
         HStack(spacing: 12) {
-            IconTile(systemImage: icon, size: 30, color: color)
+            Circle().fill(color).frame(width: 10, height: 10)
             Text(title)
             Spacer()
             Text(value).foregroundStyle(.secondary)
@@ -525,6 +536,7 @@ struct PrivacySettingsView: View {
                 Toggle(isOn: $lockEnabled) {
                     settingRowLabel("faceid", .green, "Face ID 隐私锁")
                 }
+                .tint(.green)
                 if lockEnabled {
                     Picker("锁定范围", selection: $lockScope) {
                         ForEach(LockScope.allCases) { scope in
@@ -562,8 +574,7 @@ struct AboutView: View {
         List {
             Section {
                 HStack(spacing: 14) {
-                    IconTile(systemImage: "shippingbox.fill",
-                             size: 52, color: Design.brand)
+                    IconTile(systemImage: "shippingbox.fill", size: 48, color: Design.brand)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("FindIt")
                             .font(.headline)

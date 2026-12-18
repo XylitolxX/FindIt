@@ -618,11 +618,12 @@ struct SyncSettingsSection: View {
             Toggle(isOn: $autoEnabled) {
                 settingRowLabel("arrow.triangle.2.circlepath", .teal, "自动备份")
             }
+                .tint(.green)
             Button {
                 runSync { try await sync.backup(store: store) }
             } label: {
                 HStack(spacing: 12) {
-                    IconTile(systemImage: "icloud.and.arrow.up.fill", size: 30, color: .teal)
+                    Circle().fill(.teal).frame(width: 10, height: 10)
                     Text("立即备份到服务器").foregroundStyle(.primary)
                     Spacer()
                     if sync.isSyncing { ProgressView() }
@@ -633,7 +634,7 @@ struct SyncSettingsSection: View {
                 runSync { _ = try await sync.restore(store: store) }
             } label: {
                 HStack(spacing: 12) {
-                    IconTile(systemImage: "icloud.and.arrow.down.fill", size: 30, color: .blue)
+                    Circle().fill(.blue).frame(width: 10, height: 10)
                     Text("从服务器恢复合并").foregroundStyle(.primary)
                     Spacer()
                     if sync.isSyncing { ProgressView() }

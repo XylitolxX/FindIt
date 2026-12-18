@@ -196,6 +196,19 @@ struct ItemListView: View {
         }
     }
 
+    /// 房间分组：件数多的靠前，封面取最近更新的几件
+    private var roomGroups: [RoomGroup] {
+        var map: [String: [Item]] = [:]
+        for item in store.items where !item.room.isEmpty {
+            map[item.room, default: []].append(item)
+        }
+        return map.map { room, items in
+            RoomGroup(room: room,
+                      items: items.sorted { $0.updatedAt > $1.updatedAt })
+        }
+        .sorted { $0.items.count > $1.items.count }
+    }
+
     private var recentItems: [Item] {
         Array(store.items.filter { !$0.isDraft }
             .sorted { $0.updatedAt > $1.updatedAt }.prefix(8))
@@ -209,6 +222,29 @@ struct ItemListView: View {
                         .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
+                }
+            }
+            if query.isEmpty && !roomGroups.isEmpty {
+                Section {
+                    VStack(spacing: 14) {
+                        ForEach(Array(roomGroups.enumerated()), id: \.element.room) { index, group in
+                            RoomLandscapeCard(group: group, mirrored: index % 2 == 1,
+                                              selected: roomFilter == group.room) {
+                                withAnimation(Design.fade) {
+                                    roomFilter = roomFilter == group.room ? nil : group.room
+                                    categoryFilter = nil
+                                }
+                            }
+                        }
+                    }
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                } header: {
+                    SectionHeader(title: "按房间找",
+                                  subtitle: roomFilter == nil ? "点一个房间，只看那里的东西" : "已选「\(roomFilter ?? "")」，再点一次看全部")
+                        .padding(.horizontal, 4)
+                        .textCase(nil)
                 }
             }
             if !query.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -659,6 +695,155 @@ struct ItemRow: View {
     }
 }
 
+
+
+struct RoomGroup: Identifiable {
+    let room: String
+    let items: [Item]
+    var id: String { room }
+    var covers: [Item] { Array(items.filter { $0.cover != nil }.prefix(3)) }
+}
+
+/// 房间景观卡：大字房间名 + 件数 + 倾斜叠放的物品照片卡 + 山影岛台，
+/// 借参考图的氛围与层次，素材全是用户自己的物品照片。左右交替排布。
+struct RoomLandscapeCard: View {
+    @ObservedObject private var theme = ThemeSettings.shared
+    @Environment(\.colorScheme) private var scheme
+    let group: RoomGroup
+    let mirrored: Bool
+    let selected: Bool
+    let action: () -> Void
+
+    private var tint: Color {
+        let palette: [Color] = [Design.brand, .teal, .indigo, .orange,
+                                .purple, .green, .pink, .blue]
+        let hash = group.room.unicodeScalars.reduce(0) { $0 + Int($1.value) }
+        return palette[hash % palette.count]
+    }
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                background
+                HStack(alignment: .center, spacing: 8) {
+                    if mirrored { photoStack; Spacer(minLength: 0); titleBlock }
+                    else { titleBlock; Spacer(minLength: 0); photoStack }
+                }
+                .padding(20)
+            }
+            .frame(height: 196)
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .strokeBorder(selected ? Design.buttonColor : Color.white.opacity(0.35),
+                                  lineWidth: selected ? 2.5 : 0.5)
+            )
+            .shadow(color: tint.opacity(scheme == .dark ? 0.35 : 0.22),
+                    radius: 16, y: 8)
+            .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        }
+        .buttonStyle(.pressable)
+        .softAppear()
+        .accessibilityLabel("\(group.room)，\(group.items.count) 件")
+    }
+
+    private var background: some View {
+        ZStack {
+            LinearGradient(
+                colors: scheme == .dark
+                    ? [tint.opacity(0.55), Color(red: 0.06, green: 0.09, blue: 0.15)]
+                    : [tint.opacity(0.30), Color.white.opacity(0.65)],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
+            MountainShape(seed: 0.35, height: 0.6)
+                .fill(tint.opacity(scheme == .dark ? 0.35 : 0.22))
+                .frame(height: 110)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+            MountainShape(seed: 0.75, height: 0.45)
+                .fill(tint.opacity(scheme == .dark ? 0.45 : 0.30))
+                .frame(height: 80)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+            Ellipse()
+                .fill(Color.white.opacity(scheme == .dark ? 0.06 : 0.45))
+                .frame(width: 240, height: 46)
+                .blur(radius: 16)
+                .offset(x: mirrored ? -90 : 90, y: -62)
+        }
+    }
+
+    private var titleBlock: some View {
+        VStack(alignment: mirrored ? .trailing : .leading, spacing: 6) {
+            Text(group.room)
+                .font(.system(size: 34, weight: .bold, design: .rounded))
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+                .multilineTextAlignment(mirrored ? .trailing : .leading)
+            Text("\(group.items.count) 件物品")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+            if selected {
+                Label("正在看这里", systemImage: "checkmark.circle.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Design.buttonGradient, in: Capsule())
+            }
+        }
+        .frame(maxWidth: 150, alignment: mirrored ? .trailing : .leading)
+    }
+
+    /// 倾斜叠放的照片卡：白边、微旋转、错落偏移，像散落的相片
+    private var photoStack: some View {
+        ZStack {
+            if group.covers.isEmpty {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(Design.gradient(for: tint))
+                    Image(systemName: "house.fill")
+                        .font(.system(size: 44, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.92))
+                }
+                .frame(width: 118, height: 140)
+                .padding(5)
+                .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .rotationEffect(.degrees(mirrored ? 4 : -4))
+                .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
+            } else {
+                ForEach(Array(group.covers.enumerated()), id: \.element.id) { index, item in
+                    tiltedPhoto(item: item, index: index)
+                }
+            }
+        }
+        .frame(width: 168, height: 164)
+    }
+
+    private func tiltedPhoto(item: Item, index: Int) -> some View {
+        let angles: [Double] = [-7, 5, -2]
+        let offsets: [(CGFloat, CGFloat)] = [(-34, 10), (30, -8), (0, 22)]
+        let angle = angles[index % angles.count] * (mirrored ? -1 : 1)
+        let offset = offsets[index % offsets.count]
+        return VStack(spacing: 0) {
+            if let cover = item.cover {
+                MediaThumb(ref: cover, corner: 16)
+                    .frame(width: 104, height: 118)
+                    .clipped()
+            }
+            Text(item.name)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .padding(.vertical, 5)
+                .padding(.horizontal, 6)
+        }
+        .frame(width: 104)
+        .padding(5)
+        .background(.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .shadow(color: .black.opacity(0.20), radius: 12, y: 6)
+        .rotationEffect(.degrees(angle))
+        .offset(x: offset.0 * (mirrored ? -1 : 1), y: offset.1)
+        .zIndex(Double(index))
+    }
+}
 
 struct BoxRoute: Identifiable {
     let location: String
