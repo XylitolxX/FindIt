@@ -148,6 +148,12 @@ private struct RoomCaptureRepresentable: UIViewRepresentable {
             self.onError = onError
             super.init()
         }
+        required init?(coder: NSCoder) {
+            self.onSaved = { _ in }
+            self.onError = { _ in }
+            super.init()
+        }
+        func encode(with coder: NSCoder) {}
 
         func captureView(shouldPresent roomDataForProcessing: CapturedRoomData, error: Error?) -> Bool {
             true
