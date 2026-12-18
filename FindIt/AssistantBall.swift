@@ -226,7 +226,7 @@ struct PetAssistantView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            RoomArtImage(name: "pet-owl")
+            RoomArtImage(name: "pet-dragon")
                 .frame(width: size, height: size)
                 .clipped()
                 .scaleEffect(x: blinking ? 1.04 : (breathing ? 1.03 : 0.98),
