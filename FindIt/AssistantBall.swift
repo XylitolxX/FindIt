@@ -29,10 +29,42 @@ struct AssistantBall: View {
 
     var body: some View {
         GeometryReader { geo in
-            ball
-                .position(x: centerX(in: geo.size) + dragOffset.width,
-                          y: centerY(in: geo.size) + dragOffset.height)
-                .gesture(dragGesture(in: geo.size))
+            ZStack {
+                if expanded {
+                    Color.black.opacity(0.38)
+                        .ignoresSafeArea()
+                        .transition(.opacity)
+                        .onTapGesture { collapse {} }
+                    // 点开放大到中心陪完成语音任务，完事缩回角落
+                    VStack(spacing: 18) {
+                        PetAssistantView(mood: .happy, size: 210)
+                        Text("我陪你找，说一句就行")
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(.white)
+                            .shadow(color: .black.opacity(0.4), radius: 8, y: 2)
+                        HStack(spacing: 12) {
+                            morphOption(icon: "mic.fill", title: "说话找") {
+                                collapse { onLongPress() }
+                            }
+                            morphOption(icon: "sparkles", title: "问助手") {
+                                collapse { onTap() }
+                            }
+                        }
+                        .padding(10)
+                        .background(.ultraThinMaterial, in: Capsule())
+                    }
+                    .transition(.scale(scale: 0.25, anchor: .bottomTrailing)
+                        .combined(with: .opacity))
+                } else {
+                    ball
+                        .position(x: centerX(in: geo.size) + dragOffset.width,
+                                  y: centerY(in: geo.size) + dragOffset.height)
+                        .gesture(dragGesture(in: geo.size))
+                        .transition(.scale(scale: 0.6, anchor: .bottomTrailing)
+                            .combined(with: .opacity))
+                }
+            }
+            .animation(.spring(response: 0.52, dampingFraction: 0.62), value: expanded)
         }
         .ignoresSafeArea()
     }
@@ -189,6 +221,8 @@ struct PetAssistantView: View {
     @State private var breathing = false
     @State private var blinking = false
     @State private var hopping = false
+    @State private var playAngle: Double = 0
+    @State private var peekOffset: CGFloat = 0
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -202,7 +236,8 @@ struct PetAssistantView: View {
                                          ? (breathing ? -5 : 5)
                                          : (breathing ? -2.5 : 2.5)),
                                 anchor: .bottom)
-                .offset(y: hopping ? -size * 0.22 : 0)
+                .rotationEffect(.degrees(playAngle), anchor: .bottom)
+                .offset(x: peekOffset, y: hopping ? -size * 0.22 : 0)
                 .shadow(color: .black.opacity(0.22), radius: 8, y: 5)
             if mood == .listening {
                 HStack(spacing: 3) {
@@ -232,6 +267,7 @@ struct PetAssistantView: View {
                 breathing = true
             }
             startBlinking()
+            startPlaying()
             if mood == .happy { hop() }
         }
         .onChange(of: mood) { _, newMood in
@@ -252,12 +288,43 @@ struct PetAssistantView: View {
         }
     }
 
+    /// 时不时搞怪讨逗：打滚 / 探头 / 摇摆 / 蹦跳，随机来一个
+    private func startPlaying() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double.random(in: 5...11)) {
+            switch Int.random(in: 0...3) {
+            case 0: // 打滚
+                withAnimation(.spring(response: 0.7, dampingFraction: 0.6)) {
+                    playAngle = 360
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { playAngle = 0 }
+            case 1: // 探头
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.5)) {
+                    peekOffset = size * 0.28
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.55)) {
+                        peekOffset = 0
+                    }
+                }
+            case 2: // 摇尾巴式摇摆
+                withAnimation(.easeInOut(duration: 0.16).repeatCount(6, autoreverses: true)) {
+                    playAngle = 14
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { playAngle = 0 }
+            default:
+                hop()
+            }
+            startPlaying()
+        }
+    }
+
     private func startBlinking() {
         DispatchQueue.main.asyncAfter(deadline: .now() + Double.random(in: 2.2...4.2)) {
             withAnimation(.easeInOut(duration: 0.09)) { blinking = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) {
                 withAnimation(.easeInOut(duration: 0.12)) { blinking = false }
                 startBlinking()
+            startPlaying()
             }
         }
     }
