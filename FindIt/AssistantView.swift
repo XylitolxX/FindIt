@@ -46,7 +46,7 @@ struct AssistantView: View {
                         }
                         if busy {
                             HStack(spacing: 8) {
-                                PetAssistantView(mood: .happy, size: 40)
+                                ProgressView()
                                 Text("正在帮你找…")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
@@ -72,7 +72,7 @@ struct AssistantView: View {
         .sheet(item: $updatingItem) { item in
             UpdateLocationView(item: item)
         }
-        .navigationTitle("小龙助手")
+        .navigationTitle("助手")
         .navigationBarTitleDisplayMode(.large)
         .onChange(of: speech.transcript) { _, text in
             if speech.isRecording && !text.isEmpty { input = text }
@@ -98,8 +98,12 @@ struct AssistantView: View {
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                PetAssistantView(mood: speech.isRecording ? .listening : .idle,
-                                 size: 64)
+                Image(systemName: "sparkles")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(11)
+                    .background(.white.opacity(0.20),
+                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(profile.hasProfile ? "\(profile.displayName)，懒得翻就问我" : "懒得翻就问我")
                         .font(.title3.weight(.bold))
@@ -154,8 +158,8 @@ struct AssistantView: View {
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    PetAssistantView(mood: .happy, size: 34)
-                    Text("小龙")
+                    IconTile(systemImage: "sparkles", size: 26, color: .purple)
+                    Text("FindIt 助手")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
@@ -238,16 +242,15 @@ struct AssistantView: View {
             Button {
                 Task { await toggleVoice() }
             } label: {
-                ZStack(alignment: .bottomTrailing) {
-                    PetAssistantView(mood: speech.isRecording ? .listening : .idle,
-                                     size: 52)
-                    Image(systemName: speech.isRecording ? "stop.fill" : "mic.fill")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 20, height: 20)
-                        .background(speech.isRecording ? Color.red : Design.brand,
-                                    in: Circle())
-                }
+                Image(systemName: speech.isRecording ? "stop.fill" : "mic.fill")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(speech.isRecording
+                                ? AnyShapeStyle(Color.red.gradient)
+                                : AnyShapeStyle(Design.heroGradient),
+                                in: Circle())
+                    .shadow(color: Design.brandDeep.opacity(0.30), radius: 8, y: 3)
             }
             .buttonStyle(.plain)
             if speech.isRecording {

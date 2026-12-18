@@ -50,7 +50,7 @@ struct AssistantBall: View {
     /// 收起时反向缩回角落圆球。不是整块淡入缩放。
     private func morphCapsule(in bounds: CGSize) -> some View {
         let width: CGFloat = expanded ? min(bounds.width - 44, 330) : size
-        let height: CGFloat = expanded ? 316 : size
+        let height: CGFloat = expanded ? 300 : size
         let corner: CGFloat = expanded ? 40 : size / 2
         let targetX = expanded ? bounds.width / 2
             : centerX(in: bounds) + dragOffset.width
@@ -62,13 +62,16 @@ struct AssistantBall: View {
                 Color.clear
                     .liquidGlass(corner: corner,
                                  tint: Design.brand.opacity(expanded ? 0.10 : 0.28))
-                    .liquidGlassID("petCapsule", in: glassNS)
+                    .liquidGlassID("assistantCapsule", in: glassNS)
                 if expanded {
                     expandedContent
                         .transition(.opacity.combined(
                             with: .scale(scale: 0.55, anchor: .bottomTrailing)))
                 } else {
-                    PetAssistantView(size: size + 16)
+                    Image(systemName: "sparkles")
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .shadow(color: Design.brandDeep.opacity(0.5), radius: 6, y: 2)
                         .transition(.opacity.combined(with: .scale(scale: 0.5)))
                 }
             }
@@ -80,13 +83,20 @@ struct AssistantBall: View {
                     radius: expanded ? 30 : 14, y: expanded ? 16 : 6)
             .position(x: targetX, y: targetY)
             .gesture(expanded ? nil : dragGesture(in: bounds))
-            .accessibilityLabel("小龙助手，点按展开菜单，长按说话，可拖动")
+            .accessibilityLabel("AI 助手，点按展开菜单，长按说话，可拖动")
         }
     }
 
     private var expandedContent: some View {
         VStack(spacing: 14) {
-            PetAssistantView(mood: .happy, size: 132)
+            ZStack {
+                        Circle().fill(Design.heroGradient)
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 44, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                    .frame(width: 104, height: 104)
+                    .shadow(color: Design.brandDeep.opacity(0.35), radius: 18, y: 8)
                 .padding(.top, 6)
             Text("我陪你找，说一句就行")
                 .font(.title3.weight(.bold))
@@ -210,123 +220,6 @@ struct ShakeDetector: UIViewRepresentable {
         override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
             if motion == .motionShake { onShake?() }
             super.motionEnded(motion, with: event)
-        }
-    }
-}
-
-/// Q 版萌宠助手：待机呼吸/摆动/眨眼，听语音耳朵动+波形，回答开心蹦跳
-struct PetAssistantView: View {
-    enum Mood { case idle, listening, happy }
-    var mood: Mood = .idle
-    var size: CGFloat = 56
-    @State private var breathing = false
-    @State private var blinking = false
-    @State private var hopping = false
-    @State private var playAngle: Double = 0
-    @State private var peekOffset: CGFloat = 0
-
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            RoomArtImage(name: "pet-dragon")
-                .frame(width: size, height: size)
-                .clipped()
-                .scaleEffect(x: blinking ? 1.04 : (breathing ? 1.03 : 0.98),
-                             y: blinking ? 0.88 : (breathing ? 0.97 : 1.02),
-                             anchor: .bottom)
-                .rotationEffect(.degrees(mood == .listening
-                                         ? (breathing ? -5 : 5)
-                                         : (breathing ? -2.5 : 2.5)),
-                                anchor: .bottom)
-                .rotationEffect(.degrees(playAngle), anchor: .bottom)
-                .offset(x: peekOffset, y: hopping ? -size * 0.22 : 0)
-                .shadow(color: .black.opacity(0.22), radius: 8, y: 5)
-            if mood == .listening {
-                HStack(spacing: 3) {
-                    ForEach(0..<5, id: \.self) { index in
-                        Capsule()
-                            .fill(Design.buttonColor)
-                            .frame(width: 4,
-                                   height: breathing ? CGFloat(8 + (index % 3) * 7) : 7)
-                    }
-                }
-                .offset(y: size * 0.16)
-                .animation(.easeInOut(duration: 0.32).repeatForever(autoreverses: true),
-                           value: breathing)
-            }
-            if mood == .happy {
-                Image(systemName: "heart.fill")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.pink)
-                    .offset(x: size * 0.34, y: -size * 0.78)
-                    .scaleEffect(breathing ? 1.25 : 0.9)
-            }
-        }
-        .frame(width: size, height: size)
-        .onAppear {
-            withAnimation(.easeInOut(duration: mood == .listening ? 0.45 : 1.5)
-                .repeatForever(autoreverses: true)) {
-                breathing = true
-            }
-            startBlinking()
-            startPlaying()
-            if mood == .happy { hop() }
-        }
-        .onChange(of: mood) { _, newMood in
-            if newMood == .happy { hop() }
-        }
-        .onTapGesture { hop() }
-    }
-
-    private func hop() {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.45)) {
-            hopping = true
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.55)) {
-                hopping = false
-            }
-        }
-    }
-
-    /// 时不时搞怪讨逗：打滚 / 探头 / 摇摆 / 蹦跳，随机来一个
-    private func startPlaying() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + Double.random(in: 5...11)) {
-            switch Int.random(in: 0...3) {
-            case 0: // 打滚
-                withAnimation(.spring(response: 0.7, dampingFraction: 0.6)) {
-                    playAngle = 360
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { playAngle = 0 }
-            case 1: // 探头
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.5)) {
-                    peekOffset = size * 0.28
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
-                    withAnimation(.spring(response: 0.45, dampingFraction: 0.55)) {
-                        peekOffset = 0
-                    }
-                }
-            case 2: // 摇尾巴式摇摆
-                withAnimation(.easeInOut(duration: 0.16).repeatCount(6, autoreverses: true)) {
-                    playAngle = 14
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { playAngle = 0 }
-            default:
-                hop()
-            }
-            startPlaying()
-        }
-    }
-
-    private func startBlinking() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + Double.random(in: 2.2...4.2)) {
-            withAnimation(.easeInOut(duration: 0.09)) { blinking = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) {
-                withAnimation(.easeInOut(duration: 0.12)) { blinking = false }
-                startBlinking()
-            startPlaying()
-            }
         }
     }
 }

@@ -73,7 +73,6 @@ struct ContentView: View {
         .tint(theme.brandColor)
         .preferredColorScheme(AppearanceMode(rawValue: theme.appearanceRaw)?.colorScheme)
         .animation(Design.fade, value: lock.isLocked)
-        .sensoryFeedback(.selection, trigger: selectedTab)
         .sheet(isPresented: $showingAssistant) {
             NavigationStack {
                 AssistantView(autoVoice: assistantAutoVoice)
@@ -162,7 +161,7 @@ struct LiquidDock: View {
 
     private let items: [(tab: ContentView.AppTab, title: String, icon: String)] = [
         (.items, "FindIt", "shippingbox.fill"),
-        (.assistant, "小龙", "pawprint.fill"),
+        (.assistant, "助手", "sparkles"),
         (.organize, "收纳", "archivebox.fill"),
         (.mine, "我的", "person.crop.circle.fill"),
     ]
