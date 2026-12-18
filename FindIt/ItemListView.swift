@@ -1474,7 +1474,7 @@ struct ContainerPopupView: View {
                             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
                                                 GridItem(.flexible(), spacing: 12)],
                                       spacing: 12) {
-                                ForEach(Array(items.enumerated()), id: \\.element.id) { index, item in
+                                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                                     NavigationLink {
                                         ItemDetailView(itemID: item.id)
                                     } label: {
