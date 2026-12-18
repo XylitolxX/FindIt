@@ -1,4 +1,5 @@
 import SwiftUI
+import RoomPlan
 
 /// 雷达扫描出的真实布局元素（墙/门/窗/家具），俯视平面坐标（米）
 struct LayoutElement: Codable, Identifiable, Equatable {
@@ -40,14 +41,182 @@ enum RoomLayoutStore {
 }
 
 enum RoomScanSupport {
-    static var isSupported: Bool { false }
+    static var isSupported: Bool { RoomCaptureSession.isSupported }
 }
 
+/// RoomPlan 扫描页：举着手机绕房间走一圈，AI 生成墙/门窗/家具真实布局
 struct RoomScanView: View {
     @Environment(\.dismiss) private var dismiss
     let room: String
     let onSaved: (RoomLayout) -> Void
-    var body: some View { VStack { Text(room); Button("取消") { dismiss() } } }
+    @State private var scanning = false
+    @State private var finished = false
+    @State private var errorMessage: String?
+    @State private var captureView = RoomCaptureView(frame: .zero)
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            RoomCaptureRepresentable(captureView: captureView, room: room) { layout in
+                RoomLayoutStore.save(layout)
+                finished = true
+                onSaved(layout)
+                dismiss()
+            } onError: { message in
+                errorMessage = message
+            }
+            .ignoresSafeArea()
+            VStack(spacing: 12) {
+                Text(scanning
+                     ? "慢慢绕房间走一圈，对准墙、门窗和柜子桌子"
+                     : "用雷达扫描「\(room)」，生成真实布局和陈列")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .shadow(color: .black.opacity(0.5), radius: 8, y: 2)
+                HStack(spacing: 12) {
+                    Button("取消") {
+                        captureView.captureSession.stop()
+                        dismiss()
+                    }
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 13)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    Button {
+                        if scanning {
+                            captureView.captureSession.stop()
+                        } else {
+                            scanning = true
+                            captureView.captureSession.run(
+                                configuration: RoomCaptureSession.Configuration())
+                        }
+                    } label: {
+                        Label(scanning ? "完成扫描" : "开始扫描",
+                              systemImage: scanning ? "checkmark.circle.fill" : "lidar.viewfinder")
+                            .font(.headline)
+                            .padding(.horizontal, 24)
+                            .padding(.vertical, 13)
+                    }
+                    .buttonStyle(.brandPrimary)
+                }
+            }
+            .padding(20)
+            .padding(.bottom, 12)
+        }
+        .alert("扫描没成功", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+        .onDisappear {
+            if !finished { captureView.captureSession.stop() }
+        }
+    }
+}
+
+private struct RoomCaptureRepresentable: UIViewRepresentable {
+    let captureView: RoomCaptureView
+    let room: String
+    let onSaved: (RoomLayout) -> Void
+    let onError: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onSaved: onSaved, onError: onError)
+    }
+
+    func makeUIView(context: Context) -> RoomCaptureView {
+        captureView.delegate = context.coordinator
+        context.coordinator.roomName = room
+        return captureView
+    }
+
+    func updateUIView(_ uiView: RoomCaptureView, context: Context) {}
+
+    final class Coordinator: NSObject, RoomCaptureViewDelegate {
+        let onSaved: (RoomLayout) -> Void
+        let onError: (String) -> Void
+        var roomName = ""
+        init(onSaved: @escaping (RoomLayout) -> Void,
+             onError: @escaping (String) -> Void) {
+            self.onSaved = onSaved
+            self.onError = onError
+            super.init()
+        }
+
+        func captureView(shouldPresent roomDataForProcessing: CapturedRoomData, error: Error?) -> Bool {
+            true
+        }
+
+        func captureView(didPresent processedResult: CapturedRoom, error: Error?) {
+            if let error {
+                onError("处理扫描结果失败：\(error.localizedDescription)")
+                return
+            }
+            onSaved(RoomLayout(room: roomName, scannedAt: Date(),
+                               elements: Self.elements(from: processedResult)))
+        }
+
+        private static func elements(from room: CapturedRoom) -> [LayoutElement] {
+            var result: [LayoutElement] = []
+            func add(kind: String, name: String,
+                     dimensions: SIMD3<Float>, transform: simd_float4x4) {
+                let angle = atan2(transform.columns.0.z, transform.columns.0.x)
+                result.append(LayoutElement(
+                    kind: kind, name: name,
+                    x: transform.columns.3.x, z: transform.columns.3.z,
+                    width: dimensions.x, depth: max(dimensions.z, 0.08),
+                    angle: angle))
+            }
+            for wall in room.walls {
+                add(kind: "wall", name: "墙", dimensions: wall.dimensions,
+                    transform: wall.transform)
+            }
+            for door in room.doors {
+                add(kind: "door", name: "门", dimensions: door.dimensions,
+                    transform: door.transform)
+            }
+            for window in room.windows {
+                add(kind: "window", name: "窗", dimensions: window.dimensions,
+                    transform: window.transform)
+            }
+            for opening in room.openings {
+                add(kind: "opening", name: "开口", dimensions: opening.dimensions,
+                    transform: opening.transform)
+            }
+            for object in room.objects {
+                add(kind: "object", name: name(for: object.category),
+                    dimensions: object.dimensions, transform: object.transform)
+            }
+            return result
+        }
+
+        private static func name(for category: CapturedRoom.Object.Category) -> String {
+            switch category {
+            case .storage: return "柜子"
+            case .refrigerator: return "冰箱"
+            case .stove: return "灶台"
+            case .bed: return "床"
+            case .sink: return "水槽"
+            case .washerDryer: return "洗衣机"
+            case .toilet: return "马桶"
+            case .bathtub: return "浴缸"
+            case .oven: return "烤箱"
+            case .dishwasher: return "洗碗机"
+            case .table: return "桌子"
+            case .sofa: return "沙发"
+            case .chair: return "椅子"
+            case .fireplace: return "壁炉"
+            case .television: return "电视"
+            case .stairs: return "楼梯"
+            @unknown default: return "家具"
+            }
+        }
+    }
 }
 
 /// 真实布局电影级渲染：深色木地板、暖光氛围、家具拟物块带投影，

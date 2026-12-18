@@ -8,7 +8,8 @@ enum Design {
     static var corner: CGFloat { CGFloat(ThemeSettings.shared.cardCorner) }
     static let smallCorner: CGFloat = 14
     static let pagePadding: CGFloat = 16
-    static let fade = Animation.spring(response: 0.55, dampingFraction: 0.88)
+    static let fade = Animation.spring(response: 0.58, dampingFraction: 0.86)
+    static let morph = Animation.spring(response: 0.5, dampingFraction: 0.62)
     static let press = Animation.spring(response: 0.32, dampingFraction: 0.72)
 
     /// 个性化主题色：全部来自 ThemeSettings，用户在「我的 → 个性化」里调，
@@ -84,9 +85,11 @@ extension Categories {
 struct PressableButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.95 : 1)
-            .opacity(configuration.isPressed ? 0.9 : 1)
-            .animation(.spring(response: 0.32, dampingFraction: 0.62),
+            .scaleEffect(x: configuration.isPressed ? 0.96 : 1,
+                         y: configuration.isPressed ? 0.93 : 1,
+                         anchor: .bottom)
+            .opacity(configuration.isPressed ? 0.92 : 1)
+            .animation(.spring(response: 0.38, dampingFraction: 0.58),
                        value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, pressed in
                 if pressed {
