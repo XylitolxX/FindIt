@@ -35,7 +35,7 @@ struct ContentView: View {
                     AssistantView(voiceTrigger: assistantVoiceTrigger)
                 }
                 .tabItem {
-                    Label("助手", systemImage: "sparkles")
+                    Label("小龙", systemImage: "pawprint.fill")
                 }
                 .tag(AppTab.assistant)
                 OrganizeView()

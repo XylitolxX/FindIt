@@ -72,7 +72,7 @@ struct AssistantView: View {
         .sheet(item: $updatingItem) { item in
             UpdateLocationView(item: item)
         }
-        .navigationTitle("助手")
+        .navigationTitle("小龙助手")
         .navigationBarTitleDisplayMode(.large)
         .onChange(of: speech.transcript) { _, text in
             if speech.isRecording && !text.isEmpty { input = text }
@@ -154,8 +154,8 @@ struct AssistantView: View {
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    IconTile(systemImage: "sparkles", size: 26, color: .purple)
-                    Text("FindIt 助手")
+                    PetAssistantView(mood: .happy, size: 34)
+                    Text("小龙")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
@@ -238,15 +238,16 @@ struct AssistantView: View {
             Button {
                 Task { await toggleVoice() }
             } label: {
-                Image(systemName: speech.isRecording ? "stop.fill" : "mic.fill")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(width: 42, height: 42)
-                    .background(speech.isRecording
-                                ? AnyShapeStyle(Color.red.gradient)
-                                : AnyShapeStyle(Design.heroGradient),
-                                in: Circle())
-                    .shadow(color: Design.brandDeep.opacity(0.30), radius: 8, y: 3)
+                ZStack(alignment: .bottomTrailing) {
+                    PetAssistantView(mood: speech.isRecording ? .listening : .idle,
+                                     size: 52)
+                    Image(systemName: speech.isRecording ? "stop.fill" : "mic.fill")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 20, height: 20)
+                        .background(speech.isRecording ? Color.red : Design.brand,
+                                    in: Circle())
+                }
             }
             .buttonStyle(.plain)
             if speech.isRecording {
