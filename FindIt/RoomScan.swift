@@ -1,5 +1,6 @@
 import SwiftUI
 import RoomPlan
+import simd
 
 /// 雷达扫描出的真实布局元素（墙/门/窗/家具），俯视平面坐标（米）
 struct LayoutElement: Codable, Identifiable, Equatable {
