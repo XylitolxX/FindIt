@@ -154,6 +154,9 @@ struct OrganizeView: View {
                     ForEach(locationTree, id: \.room) { node in
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 10) {
+                                RoomArtImage(name: RoomArt.name(for: node.room))
+                                    .frame(width: 56, height: 56)
+                                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                                 Text(node.room)
                                     .font(.title3.weight(.bold))
                                     .foregroundStyle(.primary)
@@ -185,7 +188,10 @@ struct OrganizeView: View {
                                     NavigationLink {
                                         BoxItemsView(location: location)
                                     } label: {
-                                        HStack(spacing: 8) {
+                                        HStack(spacing: 10) {
+                                            RoomArtImage(name: FurnitureArt.name(forLocation: location))
+                                                .frame(width: 52, height: 52)
+                                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                                             Text(locationLabel(location, room: node.room))
                                                 .foregroundStyle(.primary)
                                                 .multilineTextAlignment(.leading)

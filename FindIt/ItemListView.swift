@@ -17,6 +17,7 @@ struct ItemListView: View {
     @State private var assistantQuestion = ""
     @State private var editingDraft: Item?
     @State private var roomFilter: String?
+    @State private var sceneGroup: RoomGroup?
     @State private var boxLocation: String?
     @EnvironmentObject var router: AppRouter
     @State private var semanticIDs: [UUID]?
@@ -139,6 +140,14 @@ struct ItemListView: View {
                         }
                 }
             }
+            .sheet(item: $sceneGroup) { group in
+                RoomSceneView(group: group) {
+                    withAnimation(Design.fade) {
+                        roomFilter = group.room
+                        categoryFilter = nil
+                    }
+                }
+            }
             .sheet(item: $editingDraft) { draft in
                 ItemEditView(existing: draft)
             }
@@ -230,10 +239,7 @@ struct ItemListView: View {
                         ForEach(Array(roomGroups.enumerated()), id: \.element.room) { index, group in
                             RoomLandscapeCard(group: group, mirrored: index % 2 == 1,
                                               selected: roomFilter == group.room) {
-                                withAnimation(Design.fade) {
-                                    roomFilter = roomFilter == group.room ? nil : group.room
-                                    categoryFilter = nil
-                                }
+                                sceneGroup = group
                             }
                         }
                     }
@@ -729,6 +735,8 @@ struct RoomLandscapeCard: View {
     let action: () -> Void
     @State private var showingScenePicker = false
     @State private var artVersion = 0
+    @State private var pressed = false
+    @State private var tapCount = 0
 
     private var tint: Color {
         let palette: [Color] = [Design.brand, .teal, .indigo, .orange,
@@ -738,41 +746,59 @@ struct RoomLandscapeCard: View {
     }
 
     var body: some View {
-        Button(action: action) {
-            ZStack {
-                background
-                HStack(alignment: .bottom, spacing: 8) {
-                    if mirrored { photoStack; Spacer(minLength: 0); titleBlock }
-                    else { titleBlock; Spacer(minLength: 0); photoStack }
+        ZStack(alignment: .topLeading) {
+            // 3D 微缩岛台浮在山水背景上，左右交替
+            RoomArtImage(name: RoomArt.name(for: group.room))
+                .id(artVersion)
+                .frame(width: 300, height: 330)
+                .clipped()
+                .feathered()
+                .frame(maxWidth: .infinity,
+                       alignment: mirrored ? .leading : .trailing)
+            VStack(alignment: mirrored ? .trailing : .leading, spacing: 0) {
+                HStack(alignment: .top) {
+                    if mirrored { Spacer() }
+                    titleBlock
+                    if !mirrored { Spacer() }
                 }
-                .padding(20)
-            }
-            .frame(height: 300)
-            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .strokeBorder(selected ? Design.buttonColor : Color.white.opacity(0.35),
-                                  lineWidth: selected ? 2.5 : 0.5)
-            )
-            .overlay(alignment: .topTrailing) {
-                Button {
-                    showingScenePicker = true
-                } label: {
-                    Label("换场景", systemImage: "photo.on.rectangle.angled")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(.black.opacity(0.35), in: Capsule())
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.4), lineWidth: 0.5))
+                Spacer(minLength: 0)
+                HStack(alignment: .bottom) {
+                    if mirrored { Spacer() }
+                    photoStack
+                    if !mirrored { Spacer() }
                 }
-                .padding(14)
             }
-            .shadow(color: tint.opacity(scheme == .dark ? 0.35 : 0.22),
-                    radius: 16, y: 8)
-            .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 10)
         }
-        .buttonStyle(.pressable)
+        .frame(height: 360)
+        .scaleEffect(pressed ? 0.96 : 1)
+        .animation(.spring(response: 0.34, dampingFraction: 0.6), value: pressed)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            tapCount += 1
+            action()
+        }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in pressed = true }
+                .onEnded { _ in pressed = false }
+        )
+        .sensoryFeedback(.impact(weight: .medium), trigger: tapCount)
+        .overlay(alignment: .topTrailing) {
+            Button {
+                showingScenePicker = true
+            } label: {
+                Label("换场景", systemImage: "photo.on.rectangle.angled")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.4), lineWidth: 0.5))
+            }
+            .padding(.top, 2)
+        }
         .softAppear()
         .accessibilityLabel("\(group.room)，\(group.items.count) 件")
         .sheet(isPresented: $showingScenePicker) {
@@ -782,27 +808,16 @@ struct RoomLandscapeCard: View {
         }
     }
 
-    private var background: some View {
-        ZStack {
-            RoomArtImage(name: RoomArt.name(for: group.room)).id(artVersion)
-            LinearGradient(
-                colors: [.clear, .black.opacity(0.42)],
-                startPoint: .center, endPoint: .bottom)
-        }
-    }
-
     private var titleBlock: some View {
         VStack(alignment: mirrored ? .trailing : .leading, spacing: 6) {
             Text(group.room)
                 .font(.system(size: 40, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
+                .foregroundStyle(.primary)
                 .lineLimit(2)
                 .multilineTextAlignment(mirrored ? .trailing : .leading)
             Text("\(group.items.count) 件物品")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.92))
-                .shadow(color: .black.opacity(0.35), radius: 6, y: 1)
+                .foregroundStyle(.secondary)
             if selected {
                 Label("正在看这里", systemImage: "checkmark.circle.fill")
                     .font(.caption.weight(.bold))
@@ -875,15 +890,17 @@ enum RoomArt {
     /// 场景按家庭空间分类组织，分类下选具体场景
     static let sceneGroups: [(group: String, scenes: [(name: String, art: String)])] = [
         ("起居", [("客厅", "room-living"), ("玄关", "room-entryway"),
-                  ("阳台", "room-balcony")]),
+                  ("阳台", "room-balcony"), ("餐厅", "room-dining"),
+                  ("影音室", "room-theater"), ("茶室", "room-tea"),
+                  ("宠物房", "room-pet")]),
         ("睡眠", [("卧室", "room-bedroom"), ("儿童房", "room-kids"),
-                  ("衣帽间", "room-closet")]),
-        ("厨卫", [("厨房", "room-kitchen"), ("卫生间", "room-bathroom")]),
+                  ("衣帽间", "room-closet"), ("老人房", "room-elderly")]),
+        ("厨卫", [("厨房", "room-kitchen"), ("卫生间", "room-bathroom"), ("洗衣房", "room-laundry")]),
         ("收纳", [("储物间", "room-storage"), ("地下室", "room-basement"),
                   ("阁楼", "room-attic")]),
         ("工作学习", [("书房", "room-study"), ("办公室", "room-office")]),
         ("户外车库", [("车库", "room-garage"), ("花园", "room-garden"),
-                      ("健身房", "room-gym")]),
+                      ("健身房", "room-gym"), ("客房", "room-guest")]),
     ]
     static var scenes: [(name: String, art: String)] {
         sceneGroups.flatMap { $0.scenes }
@@ -906,11 +923,12 @@ enum RoomArt {
         if let custom = override(for: room) { return custom }
         let rules: [([String], String)] = [
             (["书", "学习"], "room-study"),
+            (["客房"], "room-guest"),
             (["卧", "睡"], "room-bedroom"),
-            (["厨", "餐"], "room-kitchen"),
+            (["厨房"], "room-kitchen"),
             (["卫", "浴", "洗手", "厕"], "room-bathroom"),
             (["阳台", "露台"], "room-balcony"),
-            (["储物", "杂物", "仓库"], "room-storage"),
+            (["储物", "杂物", "仓库", "库房"], "room-storage"),
             (["车库", "停车"], "room-garage"),
             (["办公", "工位", "公司"], "room-office"),
             (["玄关", "门口", "鞋柜"], "room-entryway"),
@@ -920,11 +938,64 @@ enum RoomArt {
             (["阁楼", "顶楼"], "room-attic"),
             (["健身", "运动"], "room-gym"),
             (["花园", "庭院", "院子"], "room-garden"),
+            (["餐厅"], "room-dining"),
+            (["老人", "父母"], "room-elderly"),
+            (["洗衣"], "room-laundry"),
+            (["影音", "电影"], "room-theater"),
+            (["茶室", "茶房"], "room-tea"),
+            (["宠物", "猫房", "狗窝"], "room-pet"),
+            (["储藏"], "room-storage"),
+            (["露台"], "room-balcony"),
         ]
         for (keys, art) in rules where keys.contains(where: { room.contains($0) }) {
             return art
         }
         return "room-living"
+    }
+}
+
+
+/// 家具容器拟物素材：位置层级每一级按名称自动匹配，未知给通用储物
+enum FurnitureArt {
+    static func name(for container: String) -> String {
+        let rules: [([String], String)] = [
+            (["首饰盒", "珠宝盒"], "furn-jewelry"),
+            (["药箱", "医药箱"], "furn-medicine"),
+            (["工具箱"], "furn-toolbox"),
+            (["行李箱", "拉杆箱"], "furn-suitcase"),
+            (["背包", "书包", "双肩包"], "furn-backpack"),
+            (["文件柜", "档案柜"], "furn-filecabinet"),
+            (["酒柜"], "furn-winecabinet"),
+            (["梳妆台", "化妆台"], "furn-vanity"),
+            (["电视柜"], "furn-tvstand"),
+            (["鞋柜", "鞋架"], "furn-shoecabinet"),
+            (["餐桌"], "furn-diningtable"),
+            (["茶几"], "furn-coffeetable"),
+            (["保险箱", "保险柜"], "furn-safe"),
+            (["冰箱", "冰柜"], "furn-fridge"),
+            (["床头柜"], "furn-nightstand"),
+            (["衣柜", "衣橱"], "furn-wardrobe"),
+            (["书架", "书柜"], "furn-bookshelf"),
+            (["抽屉"], "furn-drawer"),
+            (["储物箱", "收纳箱", "盒子", "箱子", "篮"], "furn-box"),
+            (["桌", "台面", "茶几"], "furn-table"),
+            (["柜", "货架", "架子", "橱"], "furn-cabinet"),
+        ]
+        for (keys, art) in rules where keys.contains(where: { container.contains($0) }) {
+            return art
+        }
+        return "furn-generic"
+    }
+
+    /// 从完整位置串取最后一级容器名匹配
+    static func name(forLocation location: String) -> String {
+        let parts = location.split(whereSeparator: { ">／/·".contains($0) })
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard parts.count > 1, let last = parts.last else {
+            return RoomArt.name(for: location)
+        }
+        return name(for: last)
     }
 }
 
@@ -950,6 +1021,26 @@ struct RoomArtImage: View {
     }
 }
 
+/// 岛台图四边羽化，融进山水背景，像参考图那样浮在页面上
+struct FeatherMask: ViewModifier {
+    func body(content: Content) -> some View {
+        content.mask(
+            ZStack {
+                LinearGradient(colors: [.clear, .black, .black, .clear],
+                               startPoint: .leading, endPoint: .trailing)
+                LinearGradient(colors: [.clear, .black, .black, .clear],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .compositingGroup()
+            .luminanceToAlpha()
+        )
+    }
+}
+
+extension View {
+    func feathered() -> some View { modifier(FeatherMask()) }
+}
+
 /// 空状态拟物预览卡：3D 微缩景观 + 倾斜照片卡占位，点按开始拍照记
 struct DioramaPreviewCard: View {
     let room: String
@@ -957,28 +1048,47 @@ struct DioramaPreviewCard: View {
     let samples: [String]
     let mirrored: Bool
     let action: () -> Void
+    @State private var pressed = false
+    @State private var tapCount = 0
 
     var body: some View {
-        Button(action: action) {
-            ZStack {
-                RoomArtImage(name: art)
-                LinearGradient(colors: [.clear, .black.opacity(0.40)],
-                               startPoint: .center, endPoint: .bottom)
-                HStack(alignment: .bottom, spacing: 8) {
-                    if mirrored { sampleStack; Spacer(minLength: 0); titleBlock }
-                    else { titleBlock; Spacer(minLength: 0); sampleStack }
+        ZStack(alignment: .topLeading) {
+            RoomArtImage(name: art)
+                .frame(width: 300, height: 330)
+                .clipped()
+                .feathered()
+                .frame(maxWidth: .infinity,
+                       alignment: mirrored ? .leading : .trailing)
+            VStack(alignment: mirrored ? .trailing : .leading, spacing: 0) {
+                HStack(alignment: .top) {
+                    if mirrored { Spacer() }
+                    titleBlock
+                    if !mirrored { Spacer() }
                 }
-                .padding(20)
+                Spacer(minLength: 0)
+                HStack(alignment: .bottom) {
+                    if mirrored { Spacer() }
+                    sampleStack
+                    if !mirrored { Spacer() }
+                }
             }
-            .frame(height: 300)
-            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.20), radius: 16, y: 8)
-            .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 10)
         }
-        .buttonStyle(.pressable)
+        .frame(height: 360)
+        .scaleEffect(pressed ? 0.96 : 1)
+        .animation(.spring(response: 0.34, dampingFraction: 0.6), value: pressed)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            tapCount += 1
+            action()
+        }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in pressed = true }
+                .onEnded { _ in pressed = false }
+        )
+        .sensoryFeedback(.impact(weight: .medium), trigger: tapCount)
         .softAppear()
         .accessibilityLabel("\(room)，点按拍照记第一件")
     }
@@ -987,12 +1097,10 @@ struct DioramaPreviewCard: View {
         VStack(alignment: mirrored ? .trailing : .leading, spacing: 6) {
             Text(room)
                 .font(.system(size: 40, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
+                .foregroundStyle(.primary)
             Text("拍下放哪，说一句就行")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.92))
-                .shadow(color: .black.opacity(0.35), radius: 6, y: 1)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -1027,8 +1135,6 @@ struct DioramaPreviewCard: View {
     }
 }
 
-
-/// 手动选场景：16 个拟物微缩景观缩略图网格
 struct ScenePickerView: View {
     @Environment(\.dismiss) private var dismiss
     let room: String
@@ -1105,6 +1211,266 @@ struct ScenePickerView: View {
                         lineWidth: RoomArt.name(for: room) == scene.art ? 2.5 : 0.5))
         }
         .buttonStyle(.pressable)
+    }
+}
+
+
+/// 房间沉浸式场景陈列：拟物景观放大为场景头图，家具容器拟物陈列，
+/// 物品照片卡在场景中陈列，渐进渐出灵动转场。不是普通列表页。
+struct RoomSceneView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: Store
+    let group: RoomGroup
+    let onFilter: () -> Void
+    @State private var appeared = false
+    @State private var popupContainer: (name: String, items: [Item])?
+
+    private var containers: [(name: String, items: [Item])] {
+        var map: [String: [Item]] = [:]
+        var order: [String] = []
+        for item in group.items {
+            let parts = item.location.split(whereSeparator: { ">／/·".contains($0) })
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            let key = parts.count > 1 ? parts.dropFirst().joined(separator: " › ") : "整个\(group.room)"
+            if map[key] == nil { order.append(key) }
+            map[key, default: []].append(item)
+        }
+        return order.map { ($0, map[$0] ?? []) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 22) {
+                    // 场景头图：拟物岛台放大沉浸
+                    ZStack(alignment: .bottomLeading) {
+                        RoomArtImage(name: RoomArt.name(for: group.room))
+                            .frame(height: 380)
+                            .frame(maxWidth: .infinity)
+                            .clipped()
+                            .feathered()
+                            .scaleEffect(appeared ? 1 : 1.12)
+                            .opacity(appeared ? 1 : 0)
+                            .visualEffect { content, geometry in
+                                let offset = geometry.frame(in: .scrollView).minY
+                                return content
+                                    .scaleEffect(1 + max(0, offset) / 900)
+                                    .offset(y: offset > 0 ? -offset * 0.35 : offset * 0.18)
+                            }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(group.room)
+                                .font(.system(size: 44, weight: .bold, design: .rounded))
+                                .foregroundStyle(.primary)
+                            Text("\(group.items.count) 件物品 · \(containers.count) 个收纳位置")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(20)
+                        .opacity(appeared ? 1 : 0)
+                        .offset(y: appeared ? 0 : 18)
+                    }
+                    // 家具容器拟物陈列
+                    ForEach(Array(containers.enumerated()), id: \.element.name) { index, container in
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 12) {
+                                RoomArtImage(name: FurnitureArt.name(for: container.name))
+                                    .frame(width: 72, height: 72)
+                                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                    .shadow(color: .black.opacity(0.15), radius: 10, y: 5)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(container.name)
+                                        .font(.title3.weight(.bold))
+                                    Text("\(container.items.count) 件")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.secondary)
+                                    .padding(8)
+                                    .background(.ultraThinMaterial, in: Circle())
+                            }
+                            .contentShape(Rectangle())
+                            .onTapGesture { popupContainer = container }
+                            // 物品照片卡陈列
+                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
+                                                GridItem(.flexible(), spacing: 12)],
+                                      spacing: 12) {
+                                ForEach(container.items) { item in
+                                    NavigationLink {
+                                        ItemDetailView(itemID: item.id)
+                                    } label: {
+                                        VStack(spacing: 0) {
+                                            if let cover = item.cover {
+                                                MediaThumb(ref: cover, corner: 16)
+                                                    .frame(height: 118)
+                                                    .frame(maxWidth: .infinity)
+                                                    .clipped()
+                                            } else {
+                                                ZStack {
+                                                    Design.gradient(for: Categories.color(for: item.category))
+                                                    Image(systemName: Categories.icon(for: item.category))
+                                                        .font(.system(size: 34, weight: .semibold))
+                                                        .foregroundStyle(.white.opacity(0.92))
+                                                }
+                                                .frame(height: 118)
+                                            }
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(item.name)
+                                                    .font(.subheadline.weight(.semibold))
+                                                    .foregroundStyle(.primary)
+                                                    .lineLimit(1)
+                                                Text(item.category)
+                                                    .font(.caption)
+                                                    .foregroundStyle(.secondary)
+                                                    .lineLimit(1)
+                                            }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .padding(10)
+                                        }
+                                        .background(.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                                        .shadow(color: .black.opacity(0.14), radius: 12, y: 6)
+                                    }
+                                    .buttonStyle(.pressable)
+                                }
+                            }
+                        }
+                        .padding(16)
+                        .glassCard(corner: 26)
+                        .opacity(appeared ? 1 : 0)
+                        .offset(y: appeared ? 0 : 26)
+                        .animation(Design.fade.delay(0.08 + Double(index) * 0.07), value: appeared)
+                    }
+                    Button {
+                        onFilter()
+                        dismiss()
+                    } label: {
+                        Label("在列表里只看\(group.room)", systemImage: "line.3.horizontal.decrease.circle.fill")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                    }
+                    .buttonStyle(.brandPrimary)
+                }
+                .padding(16)
+                .padding(.bottom, 30)
+            }
+            .pageGlow()
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+            .sheet(item: Binding(
+                get: { popupContainer.map { ContainerRoute(name: $0.name, items: $0.items) } },
+                set: { popupContainer = $0.map { ($0.name, $0.items) } }
+            )) { route in
+                ContainerPopupView(name: route.name, items: route.items)
+            }
+            .onAppear {
+                withAnimation(.spring(response: 0.65, dampingFraction: 0.86)) {
+                    appeared = true
+                }
+            }
+        }
+    }
+}
+
+
+struct ContainerRoute: Identifiable {
+    let name: String
+    let items: [Item]
+    var id: String { name }
+}
+
+/// 容器点击弹出：3D 拟物放大弹性弹出 + 里面物品陈列
+struct ContainerPopupView: View {
+    @Environment(\.dismiss) private var dismiss
+    let name: String
+    let items: [Item]
+    @State private var popped = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 20) {
+                    RoomArtImage(name: FurnitureArt.name(for: name))
+                        .frame(height: 340)
+                        .frame(maxWidth: .infinity)
+                        .clipped()
+                        .feathered()
+                        .scaleEffect(popped ? 1 : 0.55)
+                        .opacity(popped ? 1 : 0)
+                        .rotation3DEffect(.degrees(popped ? 0 : 14),
+                                          axis: (x: 1, y: 0, z: 0))
+                    VStack(spacing: 6) {
+                        Text(name)
+                            .font(.system(size: 32, weight: .bold, design: .rounded))
+                        Text("里面有 \(items.count) 件")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .opacity(popped ? 1 : 0)
+                    .offset(y: popped ? 0 : 16)
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
+                                        GridItem(.flexible(), spacing: 12)],
+                              spacing: 12) {
+                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                            NavigationLink {
+                                ItemDetailView(itemID: item.id)
+                            } label: {
+                                VStack(spacing: 0) {
+                                    if let cover = item.cover {
+                                        MediaThumb(ref: cover, corner: 16)
+                                            .frame(height: 118)
+                                            .frame(maxWidth: .infinity)
+                                            .clipped()
+                                    } else {
+                                        ZStack {
+                                            Design.gradient(for: Categories.color(for: item.category))
+                                            Image(systemName: Categories.icon(for: item.category))
+                                                .font(.system(size: 34, weight: .semibold))
+                                                .foregroundStyle(.white.opacity(0.92))
+                                        }
+                                        .frame(height: 118)
+                                    }
+                                    Text(item.name)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(10)
+                                }
+                                .background(.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                                .shadow(color: .black.opacity(0.14), radius: 12, y: 6)
+                            }
+                            .buttonStyle(.pressable)
+                            .opacity(popped ? 1 : 0)
+                            .scaleEffect(popped ? 1 : 0.8)
+                            .animation(.spring(response: 0.5, dampingFraction: 0.7)
+                                .delay(0.12 + Double(index) * 0.06), value: popped)
+                        }
+                    }
+                }
+                .padding(16)
+                .padding(.bottom, 30)
+            }
+            .pageGlow()
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+            .onAppear {
+                withAnimation(.spring(response: 0.55, dampingFraction: 0.62)) {
+                    popped = true
+                }
+            }
+        }
+        .presentationDetents([.large])
     }
 }
 
