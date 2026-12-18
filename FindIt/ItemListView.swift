@@ -562,15 +562,28 @@ struct ItemListView: View {
 
     private var emptyState: some View {
         ScrollView {
-            VStack(spacing: 20) {
+            VStack(spacing: 18) {
                 heroCard
-                VStack(spacing: 12) {
-                    featureRow("camera.fill", .blue, "拍一下就记好",
-                               "拍下放在哪，说一句就行，不用打字")
-                    featureRow("mic.fill", .purple, "说话就能找",
-                               "问一句「护照在哪」，直接告诉你位置")
-                    featureRow("square.grid.2x2.fill", .orange, "自动归类",
-                               "证件、数码、家居…日常琐碎都有大类")
+                // 拟物景观预览：还没记东西也先有家的样子
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("你的家")
+                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                    Text("记下第一件，这里就会按房间长出来")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                DioramaPreviewCard(room: "书房", art: "room-study",
+                                   samples: ["护照", "充电器"], mirrored: false) {
+                    showingPhotoAdd = true
+                }
+                DioramaPreviewCard(room: "卧室", art: "room-bedroom",
+                                   samples: ["钥匙", "耳机"], mirrored: true) {
+                    showingPhotoAdd = true
+                }
+                DioramaPreviewCard(room: "厨房", art: "room-kitchen",
+                                   samples: ["药品", "工具"], mirrored: false) {
+                    showingPhotoAdd = true
                 }
                 Button {
                     showingPhotoAdd = true
@@ -582,6 +595,7 @@ struct ItemListView: View {
                 .buttonStyle(.brandPrimary)
             }
             .padding(16)
+            .padding(.bottom, 30)
         }
         .pageGlow()
     }
@@ -725,13 +739,13 @@ struct RoomLandscapeCard: View {
         Button(action: action) {
             ZStack {
                 background
-                HStack(alignment: .center, spacing: 8) {
+                HStack(alignment: .bottom, spacing: 8) {
                     if mirrored { photoStack; Spacer(minLength: 0); titleBlock }
                     else { titleBlock; Spacer(minLength: 0); photoStack }
                 }
                 .padding(20)
             }
-            .frame(height: 196)
+            .frame(height: 300)
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
@@ -749,37 +763,25 @@ struct RoomLandscapeCard: View {
 
     private var background: some View {
         ZStack {
+            RoomArtImage(name: RoomArt.name(for: group.room))
             LinearGradient(
-                colors: scheme == .dark
-                    ? [tint.opacity(0.55), Color(red: 0.06, green: 0.09, blue: 0.15)]
-                    : [tint.opacity(0.30), Color.white.opacity(0.65)],
-                startPoint: .topLeading, endPoint: .bottomTrailing)
-            MountainShape(seed: 0.35, height: 0.6)
-                .fill(tint.opacity(scheme == .dark ? 0.35 : 0.22))
-                .frame(height: 110)
-                .frame(maxHeight: .infinity, alignment: .bottom)
-            MountainShape(seed: 0.75, height: 0.45)
-                .fill(tint.opacity(scheme == .dark ? 0.45 : 0.30))
-                .frame(height: 80)
-                .frame(maxHeight: .infinity, alignment: .bottom)
-            Ellipse()
-                .fill(Color.white.opacity(scheme == .dark ? 0.06 : 0.45))
-                .frame(width: 240, height: 46)
-                .blur(radius: 16)
-                .offset(x: mirrored ? -90 : 90, y: -62)
+                colors: [.clear, .black.opacity(0.42)],
+                startPoint: .center, endPoint: .bottom)
         }
     }
 
     private var titleBlock: some View {
         VStack(alignment: mirrored ? .trailing : .leading, spacing: 6) {
             Text(group.room)
-                .font(.system(size: 34, weight: .bold, design: .rounded))
-                .foregroundStyle(.primary)
+                .font(.system(size: 40, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
                 .lineLimit(2)
                 .multilineTextAlignment(mirrored ? .trailing : .leading)
             Text("\(group.items.count) 件物品")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.92))
+                .shadow(color: .black.opacity(0.35), radius: 6, y: 1)
             if selected {
                 Label("正在看这里", systemImage: "checkmark.circle.fill")
                     .font(.caption.weight(.bold))
@@ -842,6 +844,122 @@ struct RoomLandscapeCard: View {
         .rotationEffect(.degrees(angle))
         .offset(x: offset.0 * (mirrored ? -1 : 1), y: offset.1)
         .zIndex(Double(index))
+    }
+}
+
+
+/// 拟物微缩房间景观素材（黏土岛台风），按房间名匹配
+enum RoomArt {
+    static func name(for room: String) -> String {
+        if room.contains("书") || room.contains("办公") || room.contains("学习") {
+            return "room-study"
+        }
+        if room.contains("卧") || room.contains("衣帽") {
+            return "room-bedroom"
+        }
+        if room.contains("厨") || room.contains("餐") {
+            return "room-kitchen"
+        }
+        return "room-living"
+    }
+}
+
+struct RoomArtImage: View {
+    let name: String
+    var body: some View {
+        if let image = Self.load(name) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+        } else {
+            Design.heroGradient
+        }
+    }
+    private static var cache: [String: UIImage] = [:]
+    private static func load(_ name: String) -> UIImage? {
+        if let cached = cache[name] { return cached }
+        let path = Bundle.main.path(forResource: name, ofType: "png")
+            ?? Bundle.main.path(forResource: name, ofType: "png", inDirectory: "RoomArt")
+        guard let path, let image = UIImage(contentsOfFile: path) else { return nil }
+        cache[name] = image
+        return image
+    }
+}
+
+/// 空状态拟物预览卡：3D 微缩景观 + 倾斜照片卡占位，点按开始拍照记
+struct DioramaPreviewCard: View {
+    let room: String
+    let art: String
+    let samples: [String]
+    let mirrored: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                RoomArtImage(name: art)
+                LinearGradient(colors: [.clear, .black.opacity(0.40)],
+                               startPoint: .center, endPoint: .bottom)
+                HStack(alignment: .bottom, spacing: 8) {
+                    if mirrored { sampleStack; Spacer(minLength: 0); titleBlock }
+                    else { titleBlock; Spacer(minLength: 0); sampleStack }
+                }
+                .padding(20)
+            }
+            .frame(height: 300)
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.20), radius: 16, y: 8)
+            .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        }
+        .buttonStyle(.pressable)
+        .softAppear()
+        .accessibilityLabel("\(room)，点按拍照记第一件")
+    }
+
+    private var titleBlock: some View {
+        VStack(alignment: mirrored ? .trailing : .leading, spacing: 6) {
+            Text(room)
+                .font(.system(size: 40, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
+            Text("拍下放哪，说一句就行")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.92))
+                .shadow(color: .black.opacity(0.35), radius: 6, y: 1)
+        }
+    }
+
+    private var sampleStack: some View {
+        ZStack {
+            ForEach(Array(samples.enumerated()), id: \.offset) { index, sample in
+                VStack(spacing: 0) {
+                    ZStack {
+                        Design.gradient(for: index == 0 ? .teal : .orange)
+                        Image(systemName: index == 0 ? "camera.fill" : "mic.fill")
+                            .font(.system(size: 30, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.92))
+                    }
+                    .frame(width: 92, height: 104)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    Text(sample)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .padding(.vertical, 5)
+                }
+                .frame(width: 92)
+                .padding(5)
+                .background(.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .shadow(color: .black.opacity(0.22), radius: 12, y: 6)
+                .rotationEffect(.degrees((index == 0 ? -7 : 6) * (mirrored ? -1 : 1)))
+                .offset(x: (index == 0 ? -30 : 28) * (mirrored ? -1 : 1),
+                        y: index == 0 ? 12 : -10)
+                .zIndex(Double(index))
+            }
+        }
+        .frame(width: 158, height: 158)
     }
 }
 
