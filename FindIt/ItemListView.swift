@@ -1224,6 +1224,7 @@ struct RoomSceneView: View {
     let onFilter: () -> Void
     @State private var appeared = false
     @State private var popupContainer: (name: String, items: [Item])?
+    @State private var doorOpen = false
 
     private var containers: [(name: String, items: [Item])] {
         var map: [String: [Item]] = [:]
@@ -1269,6 +1270,13 @@ struct RoomSceneView: View {
                         .padding(20)
                         .opacity(appeared ? 1 : 0)
                         .offset(y: appeared ? 0 : 18)
+                        // 开门动画：双扇门转动打开，露出场景内部
+                        HStack(spacing: 0) {
+                            doorPanel(isLeft: true)
+                            doorPanel(isLeft: false)
+                        }
+                        .opacity(doorOpen ? 0 : 1)
+                        .allowsHitTesting(false)
                     }
                     // 家具容器拟物陈列
                     ForEach(Array(containers.enumerated()), id: \.element.name) { index, container in
@@ -1373,9 +1381,47 @@ struct RoomSceneView: View {
                 withAnimation(.spring(response: 0.65, dampingFraction: 0.86)) {
                     appeared = true
                 }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                    withAnimation(.spring(response: 0.9, dampingFraction: 0.78)) {
+                        doorOpen = true
+                    }
+                }
             }
         }
     }
+    private func doorPanel(isLeft: Bool) -> some View {
+        ZStack(alignment: isLeft ? .trailing : .leading) {
+            LinearGradient(
+                colors: [Color(red: 0.62, green: 0.42, blue: 0.26),
+                         Color(red: 0.48, green: 0.31, blue: 0.19)],
+                startPoint: .leading, endPoint: .trailing)
+            VStack(spacing: 18) {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(.black.opacity(0.22), lineWidth: 3)
+                    .frame(height: 150)
+                    .padding(.horizontal, 22)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(.black.opacity(0.22), lineWidth: 3)
+                    .frame(height: 110)
+                    .padding(.horizontal, 22)
+            }
+            Circle()
+                .fill(Color(red: 0.85, green: 0.68, blue: 0.35))
+                .frame(width: 18, height: 18)
+                .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
+                .padding(isLeft ? .trailing : .leading, 16)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 380)
+        .rotation3DEffect(
+            .degrees(doorOpen ? (isLeft ? -82 : 82) : 0),
+            axis: (x: 0, y: 1, z: 0),
+            anchor: isLeft ? .leading : .trailing,
+            perspective: 0.55)
+        .shadow(color: .black.opacity(0.25), radius: 12, x: isLeft ? 6 : -6)
+    }
+
 }
 
 
