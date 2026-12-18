@@ -454,7 +454,7 @@ struct DataSettingsView: View {
             } header: {
                 Text("备份")
             } footer: {
-                Text("备份是 backup.json 加媒体，重装 App 后选备份文件夹导入即可恢复。建议存到「文件」或发到电脑留底。搬家导出在「收纳」页。记录和照片视频默认只存在这台手机里，删掉 App 数据会一起没，记得定期备份。")
+                Text("备份含物品、媒体、头像、昵称和调色主题（AI Key 不导出），重装 App 后选备份文件夹导入即可恢复。建议存到「文件」或发到电脑留底。搬家导出在「收纳」页。记录和照片视频默认只存在这台手机里，删掉 App 数据会一起没，记得定期备份。")
             }
         }
         .scrollContentBackground(.hidden)

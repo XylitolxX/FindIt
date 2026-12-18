@@ -260,12 +260,76 @@ extension ReminderService {
 enum BackupService {
     struct Manifest: Codable {
         var app: String = "FindIt"
-        var version: Int = 1
+        var version: Int = 2
         var exportedAt: Date = Date()
         var itemCount: Int = 0
+        // v2 新增：头像/昵称/调色主题（全部可选，旧备份没有这些字段也能导入；AI Key 不导出）
+        var nickname: String?
+        var hasAvatar: Bool?
+        var appearance: String?
+        var themePreset: String?
+        var themeBrand: String?
+        var themeHeroEnd: String?
+        var themeButton: String?
+        var themeAccent: String?
+        var themeCategoryScheme: String?
+        var themeGlow: Double?
+        var themeCorner: Double?
+        var themeShadow: Double?
     }
 
-    /// 导出文件夹：backup.json + manifest.json + Media/ 媒体副本
+    /// 当前头像/昵称/主题快照（本地导出与 WebDAV 共用）
+    @MainActor
+    static func currentManifest(itemCount: Int) -> Manifest {
+        var manifest = Manifest()
+        manifest.itemCount = itemCount
+        manifest.nickname = ProfileSettings.shared.nickname
+        manifest.hasAvatar = ProfileSettings.shared.avatarImage != nil
+        manifest.appearance = UserDefaults.standard.string(
+            forKey: AppearanceMode.defaultsKey) ?? AppearanceMode.system.rawValue
+        let theme = ThemeSettings.shared
+        manifest.themePreset = theme.presetName
+        manifest.themeBrand = theme.brandHex
+        manifest.themeHeroEnd = theme.heroEndHex
+        manifest.themeButton = theme.buttonHex
+        manifest.themeAccent = theme.accentHex
+        manifest.themeCategoryScheme = theme.categorySchemeRaw
+        manifest.themeGlow = theme.glowIntensity
+        manifest.themeCorner = theme.cardCorner
+        manifest.themeShadow = theme.shadowIntensity
+        return manifest
+    }
+
+    /// 恢复头像/昵称/主题；旧备份 manifest 没这些字段就跳过，不动现有设置
+    @MainActor
+    static func applyManifest(_ manifest: Manifest, avatarData: Data?) {
+        if let nickname = manifest.nickname {
+            ProfileSettings.shared.nickname = nickname
+        }
+        if let hasAvatar = manifest.hasAvatar {
+            if hasAvatar, let avatarData, let image = UIImage(data: avatarData) {
+                ProfileSettings.shared.setAvatar(image)
+            } else if !hasAvatar {
+                ProfileSettings.shared.removeAvatar()
+            }
+        }
+        if let appearance = manifest.appearance,
+           AppearanceMode(rawValue: appearance) != nil {
+            UserDefaults.standard.set(appearance, forKey: AppearanceMode.defaultsKey)
+        }
+        let theme = ThemeSettings.shared
+        if let value = manifest.themePreset { theme.presetName = value }
+        if let value = manifest.themeBrand { theme.brandHex = value }
+        if let value = manifest.themeHeroEnd { theme.heroEndHex = value }
+        if let value = manifest.themeButton { theme.buttonHex = value }
+        if let value = manifest.themeAccent { theme.accentHex = value }
+        if let value = manifest.themeCategoryScheme { theme.categorySchemeRaw = value }
+        if let value = manifest.themeGlow { theme.glowIntensity = value }
+        if let value = manifest.themeCorner { theme.cardCorner = value }
+        if let value = manifest.themeShadow { theme.shadowIntensity = value }
+    }
+
+    /// 导出文件夹：backup.json + manifest.json（头像昵称主题）+ avatar.jpg + Media/ 媒体副本
     @MainActor
     static func makeBackup(store: Store) -> URL? {
         let fm = FileManager.default
@@ -278,9 +342,11 @@ enum BackupService {
             encoder.dateEncodingStrategy = .iso8601
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             try encoder.encode(store.items).write(to: dir.appendingPathComponent("backup.json"))
-            var manifest = Manifest()
-            manifest.itemCount = store.items.count
+            let manifest = currentManifest(itemCount: store.items.count)
             try encoder.encode(manifest).write(to: dir.appendingPathComponent("manifest.json"))
+            if let avatarData = ProfileSettings.shared.avatarJPEGData() {
+                try? avatarData.write(to: dir.appendingPathComponent("avatar.jpg"))
+            }
             for item in store.items {
                 for ref in item.media {
                     let dest = mediaDir.appendingPathComponent(ref.filename)
@@ -320,6 +386,14 @@ enum BackupService {
             } else {
                 store.add(item)
             }
+        }
+        // 头像/昵称/主题（旧备份没有 manifest 或字段为空就跳过）
+        if let manifestData = try? Data(
+            contentsOf: folder.appendingPathComponent("manifest.json")),
+           let manifest = try? decoder.decode(Manifest.self, from: manifestData) {
+            let avatarData = try? Data(
+                contentsOf: folder.appendingPathComponent("avatar.jpg"))
+            applyManifest(manifest, avatarData: avatarData)
         }
         return imported.count
     }

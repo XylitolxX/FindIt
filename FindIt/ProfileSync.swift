@@ -49,6 +49,11 @@ final class ProfileSettings: ObservableObject {
         avatarImage = nil
         try? FileManager.default.removeItem(at: avatarURL)
     }
+
+    /// 备份用头像数据（没头像返回 nil）
+    func avatarJPEGData() -> Data? {
+        try? Data(contentsOf: avatarURL)
+    }
 }
 
 extension UIImage {
@@ -412,10 +417,12 @@ final class SyncManager: ObservableObject {
         let (_, code) = try await send(request(path: "backup.json", method: "PUT"), body: json)
         guard (200...299).contains(code) else { throw SyncError.http(code, "上传 backup.json") }
 
-        var manifest = BackupService.Manifest()
-        manifest.itemCount = store.items.count
+        let manifest = BackupService.currentManifest(itemCount: store.items.count)
         if let manifestData = try? encoder.encode(manifest) {
             _ = try? await send(request(path: "manifest.json", method: "PUT"), body: manifestData)
+        }
+        if let avatarData = ProfileSettings.shared.avatarJPEGData() {
+            _ = try? await send(request(path: "avatar.jpg", method: "PUT"), body: avatarData)
         }
 
         var uploaded = 0
@@ -479,7 +486,22 @@ final class SyncManager: ObservableObject {
             store.applySynced(item)
             merged += 1
         }
-        markSynced("恢复完成：合并 \(merged) 件（服务器共 \(imported.count) 件，本地更新的保留本地版）。")
+        // 头像/昵称/主题（服务器旧备份没有 manifest 就跳过）
+        if let (manifestData, manifestCode) = try? await send(
+            request(path: "manifest.json", method: "GET")),
+           (200...299).contains(manifestCode),
+           let manifest = try? decoder.decode(
+            BackupService.Manifest.self, from: manifestData) {
+            var avatarData: Data?
+            if manifest.hasAvatar == true,
+               let (data, avatarCode) = try? await send(
+                request(path: "avatar.jpg", method: "GET")),
+               (200...299).contains(avatarCode) {
+                avatarData = data
+            }
+            BackupService.applyManifest(manifest, avatarData: avatarData)
+        }
+        markSynced("恢复完成：合并 \(merged) 件（服务器共 \(imported.count) 件，本地更新的保留本地版），头像昵称和主题已一并还原。")
         return merged
     }
 
@@ -567,7 +589,7 @@ struct SyncSettingsSection: View {
         } header: {
             Text("联网存储（可选）")
         } footer: {
-            Text("本地存储为主，不填这里完全不联网。侧载签名没有 iCloud 权限，所以不做假 iCloud 同步；联网备份走你自己的 WebDAV（坚果云、自建 Nextcloud 等）或自定义服务器，物品数据和照片视频传到服务器的 FindIt 文件夹。恢复时按更新时间合并，本地更新的不会被覆盖。自动备份在 App 切到后台时进行。密码/令牌存系统 Keychain，不明文保存。")
+            Text("本地存储为主，不填这里完全不联网。侧载签名没有 iCloud 权限，所以不做假 iCloud 同步；联网备份走你自己的 WebDAV（坚果云、自建 Nextcloud 等）或自定义服务器，物品数据、照片视频、头像昵称和调色主题传到服务器的 FindIt 文件夹（AI Key 不随备份走）。恢复时按更新时间合并，本地更新的不会被覆盖。自动备份在 App 切到后台时进行。密码/令牌存系统 Keychain，不明文保存。")
         }
         .onAppear {
             secret = KeychainStore.load(account: SyncConfig.secretAccount)
