@@ -96,11 +96,11 @@ struct SettingsView: View {
         Button {
             showingProfileEdit = true
         } label: {
-            HStack(spacing: 14) {
-                AvatarView(size: 62)
-                VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 16) {
+                AvatarView(size: 84)
+                VStack(alignment: .leading, spacing: 5) {
                     Text(profile.displayName)
-                        .font(.title3.weight(.bold))
+                        .font(.title2.weight(.bold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     Text(profileSubtitle)
@@ -116,8 +116,8 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(18)
-        .glassCard(corner: 24)
+        .padding(20)
+        .glassCard(corner: 28)
         .softAppear()
         .sheet(isPresented: $showingProfileEdit) {
             ProfileEditView()
