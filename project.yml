@@ -30,6 +30,11 @@ targets:
           - CFBundleURLName: com.xx.findit
             CFBundleURLSchemes:
               - findit
+    preBuildScripts:
+      - name: DiagTypecheck
+        script: |
+          xcrun swiftc -typecheck -sdk "$SDKROOT" -target arm64-apple-ios17.0 "$SRCROOT"/FindIt/*.swift 2>&1 | head -40 | while IFS= read -r line; do echo "::error::$line"; done
+          exit 0
     dependencies:
       - target: FindItWidget
         embed: true
