@@ -901,6 +901,10 @@ enum RoomArt {
         ("工作学习", [("书房", "room-study"), ("办公室", "room-office")]),
         ("户外车库", [("车库", "room-garage"), ("花园", "room-garden"),
                       ("健身房", "room-gym"), ("客房", "room-guest")]),
+        ("非家庭", [("宿舍", "room-dorm"), ("酒店", "room-hotel"),
+                    ("车内", "room-car"), ("仓库", "room-warehouse"),
+                    ("店铺", "room-shop"), ("教室", "room-classroom"),
+                    ("咖啡角", "room-cafe"), ("化妆间", "room-makeup")]),
     ]
     static var scenes: [(name: String, art: String)] {
         sceneGroups.flatMap { $0.scenes }
@@ -928,7 +932,7 @@ enum RoomArt {
             (["厨房"], "room-kitchen"),
             (["卫", "浴", "洗手", "厕"], "room-bathroom"),
             (["阳台", "露台"], "room-balcony"),
-            (["储物", "杂物", "仓库", "库房"], "room-storage"),
+            (["储物", "杂物", "库房"], "room-storage"),
             (["车库", "停车"], "room-garage"),
             (["办公", "工位", "公司"], "room-office"),
             (["玄关", "门口", "鞋柜"], "room-entryway"),
@@ -945,6 +949,14 @@ enum RoomArt {
             (["茶室", "茶房"], "room-tea"),
             (["宠物", "猫房", "狗窝"], "room-pet"),
             (["储藏"], "room-storage"),
+            (["宿舍"], "room-dorm"),
+            (["酒店", "宾馆", "民宿"], "room-hotel"),
+            (["车内", "后备箱", "车里"], "room-car"),
+            (["仓库"], "room-warehouse"),
+            (["店铺", "店里", "门店"], "room-shop"),
+            (["教室", "课堂"], "room-classroom"),
+            (["咖啡"], "room-cafe"),
+            (["化妆间"], "room-makeup"),
             (["露台"], "room-balcony"),
         ]
         for (keys, art) in rules where keys.contains(where: { room.contains($0) }) {
@@ -1251,7 +1263,8 @@ struct RoomSceneView: View {
                             .frame(maxWidth: .infinity)
                             .clipped()
                             .feathered()
-                            .scaleEffect(appeared ? 1 : 1.12)
+                            .scaleEffect(appeared ? 1 : 1.28)
+                            .blur(radius: appeared ? 0 : 6)
                             .opacity(appeared ? 1 : 0)
                             .visualEffect { content, geometry in
                                 let offset = geometry.frame(in: .scrollView).minY
