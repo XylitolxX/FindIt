@@ -150,14 +150,13 @@ struct ContentView: View {
 /// 右边隔一小段间隙悬一个分离的圆形玻璃件（视频里的头像件，
 /// 这里是助手件）。切换/拖动时整条胶囊横拉竖压弹性形变，
 /// 点助手圆件，菜单贴着它向上长出来（视频状态菜单同款），
-/// 两件在同一 GlassEffectContainer 里，形变途中拉出液态颈。
+/// 两件始终分离、无粘连，形变靠各自拉伸弹性（视频同款）。
 struct LiquidDock: View {
     @Binding var selected: ContentView.AppTab
     var assistantEnabled: Bool
     var onAssistant: () -> Void
     var onAssistantVoice: () -> Void
     @ObservedObject private var theme = ThemeSettings.shared
-    @Namespace private var glassNS
     @State private var menuOpen = false
     @State private var stretch = false
     @State private var dragX: CGFloat = 0
@@ -178,15 +177,12 @@ struct LiquidDock: View {
                     .transition(.opacity)
                     .onTapGesture { closeMenu {} }
             }
-            // 静止时粘连距（6）小于两件间隙（12），胶囊与圆件完全分离；
-            // 只有切换形变瞬间（stretch）粘连距放大，短暂拉出液态颈，
-            // 形变结束立即恢复分离——静止绝不粘成一坨。
-            LiquidGlassContainer(spacing: stretch ? 22 : 6) {
-                HStack(alignment: .bottom, spacing: 12) {
-                    mainCapsule
-                    if assistantEnabled {
-                        assistantPiece
-                    }
+            // 视频里玻璃件始终分离、没有粘连拉颈：两件不放同一
+            // GlassEffectContainer，形变只靠各自拉伸弹性，永不合并。
+            HStack(alignment: .bottom, spacing: 12) {
+                mainCapsule
+                if assistantEnabled {
+                    assistantPiece
                 }
             }
             .padding(.horizontal, 16)
@@ -207,7 +203,6 @@ struct LiquidDock: View {
             }
             .frame(height: 60)
             .liquidGlass(corner: 30)
-            .liquidGlassID("dockMain", in: glassNS)
             .overlay { LiquidHighlight(active: highlight, corner: 30) }
             .scaleEffect(x: stretch ? 1.02 : 1, y: stretch ? 0.95 : 1,
                          anchor: .bottom)
@@ -246,7 +241,6 @@ struct LiquidDock: View {
             Color.clear
                 .liquidGlass(corner: menuOpen ? 30 : 30,
                              tint: Design.brand.opacity(menuOpen ? 0.06 : 0.18))
-                .liquidGlassID("dockAssistant", in: glassNS)
             if menuOpen {
                 menuContent
                     .transition(.opacity.combined(
