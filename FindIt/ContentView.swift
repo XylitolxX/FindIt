@@ -187,7 +187,7 @@ struct LiquidDock: View {
                 }
             }
             .padding(.horizontal, 14)
-            .padding(.bottom, 6)
+            .padding(.bottom, 14)
         }
         .animation(Design.liquid, value: menuOpen)
         .animation(Design.liquid, value: selected)
@@ -202,10 +202,10 @@ struct LiquidDock: View {
                         .frame(width: geo.size.width / CGFloat(items.count))
                 }
             }
-            .frame(height: 62)
-            .liquidGlass(corner: 31)
+            .frame(height: 60)
+            .liquidGlass(corner: 30)
             .liquidGlassID("dockMain", in: glassNS)
-            .overlay { LiquidHighlight(active: highlight, corner: 31) }
+            .overlay { LiquidHighlight(active: highlight, corner: 30) }
             .scaleEffect(x: stretch ? 1.035 : 1, y: stretch ? 0.93 : 1,
                          anchor: .bottom)
             .offset(x: dragX)
@@ -214,7 +214,7 @@ struct LiquidDock: View {
             .contentShape(Capsule(style: .continuous))
             .gesture(dragGesture(width: geo.size.width))
         }
-        .frame(height: 62)
+        .frame(height: 60)
     }
 
     private func tabCell(_ item: (tab: ContentView.AppTab, title: String,
@@ -240,7 +240,7 @@ struct LiquidDock: View {
     private var assistantPiece: some View {
         ZStack {
             Color.clear
-                .liquidGlass(corner: menuOpen ? 30 : 31,
+                .liquidGlass(corner: menuOpen ? 30 : 30,
                              tint: Design.brand.opacity(menuOpen ? 0.06 : 0.18))
                 .liquidGlassID("dockAssistant", in: glassNS)
             if menuOpen {
@@ -254,11 +254,11 @@ struct LiquidDock: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.5)))
             }
         }
-        .frame(width: menuOpen ? 252 : 62, height: menuOpen ? 196 : 62)
-        .overlay { LiquidHighlight(active: menuOpen, corner: menuOpen ? 30 : 31) }
+        .frame(width: menuOpen ? 252 : 60, height: menuOpen ? 196 : 60)
+        .overlay { LiquidHighlight(active: menuOpen, corner: menuOpen ? 30 : 30) }
         .shadow(color: .black.opacity(menuOpen ? 0.22 : 0.14),
                 radius: menuOpen ? 26 : 16, y: menuOpen ? 12 : 8)
-        .contentShape(RoundedRectangle(cornerRadius: menuOpen ? 30 : 31,
+        .contentShape(RoundedRectangle(cornerRadius: 30,
                                        style: .continuous))
         .onTapGesture {
             if !menuOpen {
@@ -306,7 +306,7 @@ struct LiquidDock: View {
                 }
                 .buttonStyle(.pressable)
             }
-            .padding(.bottom, 6)
+            .padding(.bottom, 14)
             menuRow(icon: "mic.fill", color: .green, title: "说话找",
                     subtitle: "问一句东西在哪", delay: 0.04) {
                 closeMenu { onAssistantVoice() }
