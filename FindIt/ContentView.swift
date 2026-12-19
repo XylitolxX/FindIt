@@ -177,15 +177,36 @@ struct LiquidDock: View {
                     .transition(.opacity)
                     .onTapGesture { closeMenu {} }
             }
-            // 视频里玻璃件始终分离、没有粘连拉颈：两件不放同一
-            // GlassEffectContainer，形变只靠各自拉伸弹性，永不合并。
-            HStack(alignment: .bottom, spacing: 12) {
-                mainCapsule
-                if assistantEnabled {
-                    assistantPiece
+            // 视频里玻璃件始终分离、没有粘连拉颈。真机实测：两个
+            // glassEffect 相邻时系统仍会把它们融成一坨（去掉
+            // GlassEffectContainer 也一样），所以底栏只保留胶囊
+            // 一个真玻璃，助手圆件用系统材质，物理上不可能粘连。
+            // 宽度用明确数值算：左右边距 16 + 间隙 16 + 圆件 60，
+            // 胶囊只占剩下的宽度，两件布局上绝不重叠。
+            GeometryReader { geo in
+                let gap: CGFloat = assistantEnabled ? 16 : 0
+                let reserved: CGFloat = assistantEnabled ? 60 : 0
+                let capsuleWidth = max(geo.size.width - 32 - gap
+                                       - reserved, 0)
+                HStack(alignment: .bottom, spacing: gap) {
+                    mainCapsule
+                        .frame(width: capsuleWidth)
+                    if assistantEnabled {
+                        // 给圆件留的 60 宽空位；圆件本体在 overlay 里，
+                        // 展开成菜单时浮在胶囊上方，不挤压胶囊。
+                        Color.clear.frame(width: 60, height: 60)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity,
+                       alignment: .bottom)
+                .overlay(alignment: .bottomTrailing) {
+                    if assistantEnabled {
+                        assistantPiece
+                            .padding(.trailing, 16)
+                    }
                 }
             }
-            .padding(.horizontal, 16)
             .padding(.bottom, 14)
         }
         .animation(Design.liquid, value: menuOpen)
@@ -238,9 +259,23 @@ struct LiquidDock: View {
     /// 分离助手圆件：点开向上长成状态菜单，长按直接说话
     private var assistantPiece: some View {
         ZStack {
-            Color.clear
-                .liquidGlass(corner: menuOpen ? 30 : 30,
-                             tint: Design.brand.opacity(menuOpen ? 0.06 : 0.18))
+            // 系统材质 + 品牌色洗色 + 玻璃描边：外观与胶囊一致，
+            // 但不是 glassEffect，系统不会把它和胶囊融成一坨。
+            RoundedRectangle(cornerRadius: 30, style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 30, style: .continuous)
+                        .fill(Design.brand.opacity(menuOpen ? 0.06 : 0.18)))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 30, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [.white.opacity(0.65),
+                                         .white.opacity(0.12),
+                                         .black.opacity(0.08)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing),
+                            lineWidth: 0.8))
             if menuOpen {
                 menuContent
                     .transition(.opacity.combined(
