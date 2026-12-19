@@ -9,12 +9,19 @@ targets:
     platform: iOS
     sources:
       - FindIt
+    preBuildScripts:
+      - name: Diag typecheck
+        script: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun swiftc -typecheck -sdk "$SDK" -target arm64-apple-ios17.0 "$SRCROOT"/FindIt/*.swift > /tmp/diag.log 2>&1 || true
+          grep -E "error:" /tmp/diag.log | head -30 | while IFS= read -r line; do echo "::error::$line"; done
+          exit 0
     info:
       path: FindIt/Info.plist
       properties:
         CFBundleDisplayName: FindIt
-        CFBundleShortVersionString: "1.3"
-        CFBundleVersion: "92"
+        CFBundleShortVersionString: "1.4"
+        CFBundleVersion: "93"
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIApplicationSceneManifest:
@@ -40,8 +47,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.xx.findit
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "1.3"
-        CURRENT_PROJECT_VERSION: "91"
+        MARKETING_VERSION: "1.4"
+        CURRENT_PROJECT_VERSION: "93"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
   FindItWidget:
@@ -53,8 +60,8 @@ targets:
       path: FindItWidget/Info.plist
       properties:
         CFBundleDisplayName: FindIt
-        CFBundleShortVersionString: "1.3"
-        CFBundleVersion: "92"
+        CFBundleShortVersionString: "1.4"
+        CFBundleVersion: "93"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
@@ -62,8 +69,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.xx.findit.widget
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "1.3"
-        CURRENT_PROJECT_VERSION: "91"
+        MARKETING_VERSION: "1.4"
+        CURRENT_PROJECT_VERSION: "93"
 schemes:
   FindIt:
     build:
