@@ -33,7 +33,7 @@ struct AssistantBall: View {
         GeometryReader { geo in
             ZStack {
                 if expanded {
-                    Color.black.opacity(0.16)
+                    Color.black.opacity(0.34)
                         .ignoresSafeArea()
                         .transition(.opacity)
                         .onTapGesture { collapse {} }
@@ -45,49 +45,42 @@ struct AssistantBall: View {
         .ignoresSafeArea()
     }
 
-    /// 液态玻璃形变本体（按参考视频状态菜单）：菜单不飞去屏幕中心，
-    /// 就贴着圆球的位置向上长出来——底边锚在球的底边，面板纵向
-    /// 拉伸成玻璃菜单，选项行从下往上逐个弹出；收起时反向缩回圆球，
-    /// 像视频里点头像胶囊弹出 Online/Idle 菜单那样。
+    /// 液态玻璃形变本体：同一个玻璃件从圆球拉伸长成菜单面板，
+    /// 位置同时流向屏幕中心；选项像视频里状态菜单一样从胶囊里逐个长出，
+    /// 收起时反向缩回角落圆球。不是整块淡入缩放。
     private func morphCapsule(in bounds: CGSize) -> some View {
-        let panelWidth: CGFloat = 276
-        let panelHeight: CGFloat = 218
-        let width: CGFloat = expanded ? panelWidth : size
-        let height: CGFloat = expanded ? panelHeight : size
-        let corner: CGFloat = expanded ? 34 : size / 2
-        let ballX = centerX(in: bounds) + dragOffset.width
-        let ballY = centerY(in: bounds) + dragOffset.height
-        // 展开时横向钳进屏幕，纵向底边对齐球底边、向上生长
-        let targetX = expanded
-            ? min(max(ballX, panelWidth / 2 + 14), bounds.width - panelWidth / 2 - 14)
-            : ballX
-        let targetY = expanded
-            ? ballY + size / 2 - panelHeight / 2
-            : ballY
-        return LiquidGlassContainer(spacing: 22) {
+        let width: CGFloat = expanded ? min(bounds.width - 44, 330) : size
+        let height: CGFloat = expanded ? 300 : size
+        let corner: CGFloat = expanded ? 40 : size / 2
+        let targetX = expanded ? bounds.width / 2
+            : centerX(in: bounds) + dragOffset.width
+        let targetY = expanded ? bounds.height * 0.46
+            : centerY(in: bounds) + dragOffset.height
+        return LiquidGlassContainer(spacing: 26) {
             ZStack {
-                // 玻璃本体：清玻璃微染，形变全程折射身后内容
+                // 玻璃本体：品牌色微染的原生液态玻璃，形变全程折射背景
                 Color.clear
                     .liquidGlass(corner: corner,
-                                 tint: Design.brand.opacity(expanded ? 0.08 : 0.22))
+                                 tint: Design.brand.opacity(expanded ? 0.10 : 0.28))
                     .liquidGlassID("assistantCapsule", in: glassNS)
                 if expanded {
                     expandedContent
                         .transition(.opacity.combined(
-                            with: .scale(scale: 0.6, anchor: .bottom)))
+                            with: .scale(scale: 0.55, anchor: .bottomTrailing)))
                 } else {
                     Image(systemName: "sparkles")
                         .font(.title2.weight(.semibold))
-                        .foregroundStyle(Design.brand)
+                        .foregroundStyle(.white)
+                        .shadow(color: Design.brandDeep.opacity(0.5), radius: 6, y: 2)
                         .transition(.opacity.combined(with: .scale(scale: 0.5)))
                 }
             }
             .frame(width: width, height: height)
             .overlay { LiquidHighlight(active: expanded, corner: corner) }
-            .scaleEffect(x: squashed ? 1.12 : 1, y: squashed ? 0.87 : 1,
+            .scaleEffect(x: squashed ? 1.10 : 1, y: squashed ? 0.86 : 1,
                          anchor: .bottom)
-            .shadow(color: .black.opacity(expanded ? 0.24 : 0.18),
-                    radius: expanded ? 28 : 14, y: expanded ? 14 : 7)
+            .shadow(color: Design.brandDeep.opacity(0.38),
+                    radius: expanded ? 30 : 14, y: expanded ? 16 : 6)
             .position(x: targetX, y: targetY)
             .gesture(dragGesture(in: bounds), including: expanded ? .none : .all)
             .accessibilityLabel("AI 助手，点按展开菜单，长按说话，可拖动")
@@ -95,78 +88,55 @@ struct AssistantBall: View {
     }
 
     private var expandedContent: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 14) {
+            ZStack {
+                        Circle().fill(Design.heroGradient)
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 44, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                    .frame(width: 104, height: 104)
+                    .shadow(color: Design.brandDeep.opacity(0.35), radius: 18, y: 8)
+                .padding(.top, 6)
+            Text("我陪你找，说一句就行")
+                .font(.title3.weight(.bold))
+                .foregroundStyle(.primary)
             HStack(spacing: 12) {
-                ZStack {
-                    Circle().fill(Design.heroGradient)
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.white)
+                morphOption(icon: "mic.fill", title: "说话找", delay: 0.10) {
+                    collapse { onLongPress() }
                 }
-                .frame(width: 44, height: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("FindIt 助手")
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                    Text("说一句，我陪你找")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                morphOption(icon: "sparkles", title: "问助手", delay: 0.20) {
+                    collapse { onTap() }
                 }
-                Spacer()
-                Button {
-                    collapse {}
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 30, height: 30)
-                        .liquidGlass(corner: 15)
-                }
-                .buttonStyle(.pressable)
             }
-            .padding(.bottom, 8)
-            menuRow(icon: "mic.fill", title: "说话找",
-                    subtitle: "问一句东西在哪", delay: 0.05) {
-                collapse { onLongPress() }
+            Button {
+                collapse {}
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 34, height: 34)
+                    .liquidGlass(corner: 17)
             }
-            menuRow(icon: "sparkles", title: "问助手",
-                    subtitle: "打字或看记录", delay: 0.12) {
-                collapse { onTap() }
-            }
+            .buttonStyle(.pressable)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(18)
     }
 
-    /// 菜单行：像视频状态菜单那样图标圆钮 + 文字，逐行从面板底部弹入
-    private func menuRow(icon: String, title: String, subtitle: String,
-                         delay: Double,
-                         action: @escaping () -> Void) -> some View {
+    private func morphOption(icon: String, title: String, delay: Double,
+                             action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: icon)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background(Design.buttonGradient, in: Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            Label(title, systemImage: icon)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .background(Design.buttonGradient, in: Capsule(style: .continuous))
+                .liquidGlassID("option-\(title)", in: glassNS)
         }
         .buttonStyle(.pressable)
-        .transition(.scale(scale: 0.4, anchor: .bottom)
-            .combined(with: .opacity)
-            .combined(with: .offset(y: 26)))
+        .transition(.scale(scale: 0.3, anchor: .bottom)
+            .combined(with: .opacity))
         .animation(Design.liquid.delay(delay), value: expanded)
     }
 

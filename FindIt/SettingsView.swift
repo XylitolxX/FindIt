@@ -48,7 +48,7 @@ struct SettingsView: View {
                     categoryLink(icon: "info.circle.fill", color: .gray,
                                  title: "关于",
                                  subtitle: "版本和说明",
-                                 summary: "1.4") {
+                                 summary: "1.5") {
                         AboutView()
                     }
                 }
@@ -583,7 +583,7 @@ struct AboutView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text("1.4")
+                    Text("1.5")
                         .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 4)

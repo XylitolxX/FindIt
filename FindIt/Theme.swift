@@ -10,10 +10,9 @@ enum Design {
     static let pagePadding: CGFloat = 16
     static let fade = Animation.spring(response: 0.55, dampingFraction: 0.88)
     static let press = Animation.spring(response: 0.32, dampingFraction: 0.72)
-    /// 液态玻璃形变：视频里形变约 0.4 秒完成、只有一小下过冲，
-    /// 不是绵长的果冻晃。响应 0.46 + 阻尼 0.66 贴近那个手感。
-    static let liquid = Animation.spring(response: 0.46, dampingFraction: 0.66)
-    static let liquidFast = Animation.spring(response: 0.34, dampingFraction: 0.60)
+    /// 液态玻璃形变：低阻尼弹性，像视频里胶囊拉伸/合并/分裂
+    static let liquid = Animation.spring(response: 0.52, dampingFraction: 0.58)
+    static let liquidFast = Animation.spring(response: 0.38, dampingFraction: 0.52)
 
     /// 个性化主题色：全部来自 ThemeSettings，用户在「我的 → 个性化」里调，
     /// 改完实时生效全 App（根视图观察 ThemeSettings.shared 触发重绘）。
