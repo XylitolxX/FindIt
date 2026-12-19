@@ -1534,7 +1534,7 @@ struct ContainerPopupView: View {
                     .buttonStyle(.pressable)
                     .padding(14)
                 }
-                .scaleEffect(x: popped ? 1 : 0.42, y: popped ? 1 : 0.30,
+                .scaleEffect(x: popped ? 1 : 0.55, y: popped ? 1 : 0.32,
                              anchor: .bottom)
                 .opacity(popped ? 1 : 0)
                 .shadow(color: .black.opacity(0.35), radius: 34, y: 18)
