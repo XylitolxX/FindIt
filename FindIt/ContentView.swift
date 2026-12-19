@@ -178,15 +178,18 @@ struct LiquidDock: View {
                     .transition(.opacity)
                     .onTapGesture { closeMenu {} }
             }
-            LiquidGlassContainer(spacing: 26) {
-                HStack(alignment: .bottom, spacing: 10) {
+            // 静止时粘连距（6）小于两件间隙（12），胶囊与圆件完全分离；
+            // 只有切换形变瞬间（stretch）粘连距放大，短暂拉出液态颈，
+            // 形变结束立即恢复分离——静止绝不粘成一坨。
+            LiquidGlassContainer(spacing: stretch ? 22 : 6) {
+                HStack(alignment: .bottom, spacing: 12) {
                     mainCapsule
                     if assistantEnabled {
                         assistantPiece
                     }
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .padding(.bottom, 14)
         }
         .animation(Design.liquid, value: menuOpen)
@@ -206,7 +209,7 @@ struct LiquidDock: View {
             .liquidGlass(corner: 30)
             .liquidGlassID("dockMain", in: glassNS)
             .overlay { LiquidHighlight(active: highlight, corner: 30) }
-            .scaleEffect(x: stretch ? 1.035 : 1, y: stretch ? 0.93 : 1,
+            .scaleEffect(x: stretch ? 1.02 : 1, y: stretch ? 0.95 : 1,
                          anchor: .bottom)
             .offset(x: dragX)
             .opacity(menuOpen ? 0.55 : 1)
@@ -214,6 +217,7 @@ struct LiquidDock: View {
             .contentShape(Capsule(style: .continuous))
             .gesture(dragGesture(width: geo.size.width))
         }
+        .frame(maxWidth: .infinity)
         .frame(height: 60)
     }
 
@@ -371,7 +375,7 @@ struct LiquidDock: View {
                     pulse()
                 }
                 withAnimation(Design.liquidFast) {
-                    dragX = max(min(value.translation.width * 0.06, 7), -7)
+                    dragX = max(min(value.translation.width * 0.04, 4), -4)
                 }
             }
             .onEnded { _ in
