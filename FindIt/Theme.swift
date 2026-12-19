@@ -12,8 +12,8 @@ enum Design {
     static let press = Animation.spring(response: 0.32, dampingFraction: 0.72)
     /// 液态玻璃形变：视频里形变约 0.4 秒完成、只有一小下过冲，
     /// 不是绵长的果冻晃。响应 0.46 + 阻尼 0.66 贴近那个手感。
-    static let liquid = Animation.spring(response: 0.46, dampingFraction: 0.66)
-    static let liquidFast = Animation.spring(response: 0.34, dampingFraction: 0.60)
+    static let liquid = Animation.spring(response: 0.42, dampingFraction: 0.58)
+    static let liquidFast = Animation.spring(response: 0.30, dampingFraction: 0.54)
 
     /// 个性化主题色：全部来自 ThemeSettings，用户在「我的 → 个性化」里调，
     /// 改完实时生效全 App（根视图观察 ThemeSettings.shared 触发重绘）。
@@ -88,9 +88,11 @@ extension Categories {
 struct PressableButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.95 : 1)
-            .opacity(configuration.isPressed ? 0.9 : 1)
-            .animation(.spring(response: 0.32, dampingFraction: 0.62),
+            .scaleEffect(x: configuration.isPressed ? 1.06 : 1,
+                         y: configuration.isPressed ? 0.92 : 1,
+                         anchor: .bottom)
+            .opacity(configuration.isPressed ? 0.92 : 1)
+            .animation(.spring(response: 0.30, dampingFraction: 0.54),
                        value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, pressed in
                 if pressed {

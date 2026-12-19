@@ -46,19 +46,13 @@ struct ContentView: View {
             }
             // 液态玻璃 dock：玻璃胶囊悬浮，选中件在里面流体滑动拉伸，
             // 内容从玻璃下透出折射（视频同款），不是系统条硬切。
-            LiquidDock(selected: $selectedTab)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
+            LiquidDock(selected: $selectedTab,
+                       assistantEnabled: ballEnabled && !lock.isLocked
+                           && !showingAssistant && selectedTab != .assistant,
+                       onAssistant: { openAssistant(autoVoice: false) },
+                       onAssistantVoice: { openAssistant(autoVoice: true) })
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .ignoresSafeArea(edges: .bottom)
-            // 悬浮助手球：现有 AI 找物助手的呼出入口，不单独做一套
-            if ballEnabled && !lock.isLocked && !showingAssistant && selectedTab != .assistant {
-                AssistantBall(
-                    onTap: { openAssistant(autoVoice: false) },
-                    onLongPress: { openAssistant(autoVoice: true) }
-                )
-                .transition(.opacity)
-            }
             if shakeEnabled && !lock.isLocked {
                 ShakeDetector {
                     if !showingAssistant { openAssistant(autoVoice: true) }
@@ -150,16 +144,23 @@ struct ContentView: View {
 }
 
 
-/// 液态玻璃 dock（严格按参考视频逐帧）：底部不是一条大胶囊，
-/// 而是分离悬浮的玻璃件——选中件拉伸成带字胶囊，未选中缩成圆钮，
-/// 件与件之间留真实间隙；切换时旧件缩回圆钮、新件横向拉长，
-/// 相邻玻璃在 GlassEffectContainer 里短暂粘连成颈再分裂，
-/// 文字缩放淡入、图标弹跳。没有外层条、没有渐变药丸滑来滑去。
+/// 液态玻璃底栏（严格按参考视频逐帧形态）：
+/// 不是四块独立件，也不是大胶囊里滑药丸——视频里是一条长玻璃胶囊
+/// 装全部 tab（图标在上、文字在下，全部露出，选中变品牌色），
+/// 右边隔一小段间隙悬一个分离的圆形玻璃件（视频里的头像件，
+/// 这里是助手件）。切换/拖动时整条胶囊横拉竖压弹性形变，
+/// 点助手圆件，菜单贴着它向上长出来（视频状态菜单同款），
+/// 两件在同一 GlassEffectContainer 里，形变途中拉出液态颈。
 struct LiquidDock: View {
     @Binding var selected: ContentView.AppTab
+    var assistantEnabled: Bool
+    var onAssistant: () -> Void
+    var onAssistantVoice: () -> Void
     @ObservedObject private var theme = ThemeSettings.shared
     @Namespace private var glassNS
-    @State private var squashedTab: ContentView.AppTab?
+    @State private var menuOpen = false
+    @State private var stretch = false
+    @State private var dragX: CGFloat = 0
     @State private var highlight = false
 
     private let items: [(tab: ContentView.AppTab, title: String, icon: String)] = [
@@ -170,66 +171,220 @@ struct LiquidDock: View {
     ]
 
     var body: some View {
-        // spacing 是玻璃件开始粘连的距离：间隙 12、粘连距 20，
-        // 静止时件件分离，形变途中间距变小就拉出液态颈再分开。
-        LiquidGlassContainer(spacing: 20) {
-            HStack(spacing: 12) {
-                ForEach(items, id: \.tab) { item in
-                    dockPiece(item)
+        ZStack(alignment: .bottomTrailing) {
+            if menuOpen {
+                Color.black.opacity(0.14)
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+                    .onTapGesture { closeMenu {} }
+            }
+            LiquidGlassContainer(spacing: 26) {
+                HStack(alignment: .bottom, spacing: 10) {
+                    mainCapsule
+                    if assistantEnabled {
+                        assistantPiece
+                    }
                 }
             }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 6)
         }
+        .animation(Design.liquid, value: menuOpen)
         .animation(Design.liquid, value: selected)
     }
 
-    private func dockPiece(_ item: (tab: ContentView.AppTab, title: String,
-                                    icon: String)) -> some View {
-        let isSelected = selected == item.tab
-        let squashed = squashedTab == item.tab
-        return Button {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            highlight.toggle()
-            withAnimation(.spring(response: 0.24, dampingFraction: 0.50)) {
-                squashedTab = item.tab
-            }
-            withAnimation(Design.liquid) { selected = item.tab }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-                withAnimation(.spring(response: 0.50, dampingFraction: 0.55)) {
-                    squashedTab = nil
+    /// 长玻璃胶囊：四 tab 全露出，清玻璃不染色，选中只变色+微放大
+    private var mainCapsule: some View {
+        GeometryReader { geo in
+            HStack(spacing: 0) {
+                ForEach(items, id: \.tab) { item in
+                    tabCell(item)
+                        .frame(width: geo.size.width / CGFloat(items.count))
                 }
             }
-        } label: {
-            HStack(spacing: 7) {
-                Image(systemName: item.icon)
-                    .font(.system(size: 21, weight: .semibold))
-                    .symbolEffect(.bounce, value: isSelected)
-                if isSelected {
-                    Text(item.title)
-                        .font(.subheadline.weight(.bold))
-                        .lineLimit(1)
-                        .fixedSize()
-                        .transition(.scale(scale: 0.35, anchor: .leading)
-                            .combined(with: .opacity))
-                }
-            }
-            .foregroundStyle(isSelected ? Design.brand : Color.secondary)
-            .frame(width: isSelected ? 126 : 58, height: 58)
-            .liquidGlass(corner: 29,
-                         tint: isSelected ? Design.brand.opacity(0.16) : nil)
-            .liquidGlassID("dock-\(item.title)", in: glassNS)
-            .overlay {
-                if isSelected {
-                    LiquidHighlight(active: highlight, corner: 29)
-                }
-            }
-            // 按压形变：横拉竖压再弹回，视频里手指下玻璃就是这样让的
-            .scaleEffect(x: squashed ? 1.13 : 1, y: squashed ? 0.87 : 1,
+            .frame(height: 62)
+            .liquidGlass(corner: 31)
+            .liquidGlassID("dockMain", in: glassNS)
+            .overlay { LiquidHighlight(active: highlight, corner: 31) }
+            .scaleEffect(x: stretch ? 1.035 : 1, y: stretch ? 0.93 : 1,
                          anchor: .bottom)
-            .shadow(color: .black.opacity(0.16), radius: 16, y: 8)
+            .offset(x: dragX)
+            .opacity(menuOpen ? 0.55 : 1)
+            .shadow(color: .black.opacity(0.14), radius: 18, y: 8)
             .contentShape(Capsule(style: .continuous))
+            .gesture(dragGesture(width: geo.size.width))
         }
-        .buttonStyle(.plain)
+        .frame(height: 62)
+    }
+
+    private func tabCell(_ item: (tab: ContentView.AppTab, title: String,
+                                  icon: String)) -> some View {
+        let isSelected = selected == item.tab
+        return VStack(spacing: 3) {
+            Image(systemName: item.icon)
+                .font(.system(size: 20, weight: .semibold))
+                .symbolEffect(.bounce, value: isSelected)
+            Text(item.title)
+                .font(.system(size: 10, weight: .semibold))
+                .lineLimit(1)
+        }
+        .foregroundStyle(isSelected ? Design.brand : Color.secondary)
+        .scaleEffect(isSelected ? 1.10 : 0.96)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// 分离助手圆件：点开向上长成状态菜单，长按直接说话
+    private var assistantPiece: some View {
+        ZStack {
+            Color.clear
+                .liquidGlass(corner: menuOpen ? 30 : 31,
+                             tint: Design.brand.opacity(menuOpen ? 0.06 : 0.18))
+                .liquidGlassID("dockAssistant", in: glassNS)
+            if menuOpen {
+                menuContent
+                    .transition(.opacity.combined(
+                        with: .scale(scale: 0.55, anchor: .bottomTrailing)))
+            } else {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(Design.brand)
+                    .transition(.opacity.combined(with: .scale(scale: 0.5)))
+            }
+        }
+        .frame(width: menuOpen ? 252 : 62, height: menuOpen ? 196 : 62)
+        .overlay { LiquidHighlight(active: menuOpen, corner: menuOpen ? 30 : 31) }
+        .shadow(color: .black.opacity(menuOpen ? 0.22 : 0.14),
+                radius: menuOpen ? 26 : 16, y: menuOpen ? 12 : 8)
+        .contentShape(RoundedRectangle(cornerRadius: menuOpen ? 30 : 31,
+                                       style: .continuous))
+        .onTapGesture {
+            if !menuOpen {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                withAnimation(Design.liquid) { menuOpen = true }
+            }
+        }
+        .onLongPressGesture(minimumDuration: 0.45) {
+            if !menuOpen {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                onAssistantVoice()
+            }
+        }
+        .accessibilityLabel("AI 助手，点按展开菜单，长按说话")
+    }
+
+    /// 状态菜单：彩色圆钮 + 文字行，从下往上逐行弹出（视频 Online/Idle 同款排版）
+    private var menuContent: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle().fill(Design.heroGradient)
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                .frame(width: 36, height: 36)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("FindIt 助手")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.primary)
+                    Text("说一句，我陪你找")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    closeMenu {}
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .liquidGlass(corner: 14)
+                }
+                .buttonStyle(.pressable)
+            }
+            .padding(.bottom, 6)
+            menuRow(icon: "mic.fill", color: .green, title: "说话找",
+                    subtitle: "问一句东西在哪", delay: 0.04) {
+                closeMenu { onAssistantVoice() }
+            }
+            menuRow(icon: "sparkles", color: .purple, title: "问助手",
+                    subtitle: "打字或看记录", delay: 0.11) {
+                closeMenu { onAssistant() }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func menuRow(icon: String, color: Color, title: String,
+                         subtitle: String, delay: Double,
+                         action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 34, height: 34)
+                    .background(color.gradient, in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 7)
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.pressable)
+        .transition(.scale(scale: 0.4, anchor: .bottom)
+            .combined(with: .opacity)
+            .combined(with: .offset(y: 22)))
+        .animation(Design.liquid.delay(delay), value: menuOpen)
+    }
+
+    private func closeMenu(then action: @escaping () -> Void) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(Design.liquid) { menuOpen = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { action() }
+    }
+
+    /// 点按/拖动切换：手指划过哪个 tab 就切哪个，整条胶囊跟着
+    /// 手指方向横拉竖压，松手弹性回正——视频里手指下玻璃的让法。
+    private func dragGesture(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                let idx = min(max(Int(value.location.x / (width / CGFloat(items.count))), 0),
+                              items.count - 1)
+                if items[idx].tab != selected {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    highlight.toggle()
+                    withAnimation(Design.liquid) { selected = items[idx].tab }
+                    pulse()
+                }
+                withAnimation(Design.liquidFast) {
+                    dragX = max(min(value.translation.width * 0.06, 7), -7)
+                }
+            }
+            .onEnded { _ in
+                withAnimation(Design.liquid) { dragX = 0 }
+            }
+    }
+
+    private func pulse() {
+        withAnimation(.spring(response: 0.20, dampingFraction: 0.50)) {
+            stretch = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            withAnimation(Design.liquid) { stretch = false }
+        }
     }
 }
