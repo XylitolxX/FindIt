@@ -765,9 +765,8 @@ struct RoomLandscapeCard: View {
             .padding(.vertical, 10)
         }
         .frame(height: 360)
-        .scaleEffect(x: pressed ? 1.025 : 1, y: pressed ? 0.945 : 1, anchor: .bottom)
-        .overlay { LiquidHighlight(active: pressed, corner: 30) }
-        .animation(Design.liquidFast, value: pressed)
+        .scaleEffect(pressed ? 0.96 : 1)
+        .animation(.spring(response: 0.34, dampingFraction: 0.6), value: pressed)
         .contentShape(Rectangle())
         .onTapGesture {
             tapCount += 1
@@ -1280,10 +1279,10 @@ struct RoomSceneView: View {
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(.secondary)
                                     .padding(8)
-                                    .liquidGlass(corner: 18)
+                                    .background(.ultraThinMaterial, in: Circle())
                             }
                             .contentShape(Rectangle())
-                            .onTapGesture { withAnimation(Design.liquid) { popupContainer = container } }
+                            .onTapGesture { popupContainer = container }
                             // 物品照片卡陈列
                             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
                                                 GridItem(.flexible(), spacing: 12)],
@@ -1355,16 +1354,12 @@ struct RoomSceneView: View {
                     Button("关闭") { dismiss() }
                 }
             }
-            .overlay {
-                if let container = popupContainer {
-                    ContainerPopupView(name: container.name, items: container.items) {
-                        withAnimation(Design.liquid) { popupContainer = nil }
-                    }
-                    .transition(.scale(scale: 0.35, anchor: .bottom)
-                        .combined(with: .opacity))
-                }
+            .sheet(item: Binding(
+                get: { popupContainer.map { ContainerRoute(name: $0.name, items: $0.items) } },
+                set: { popupContainer = $0.map { ($0.name, $0.items) } }
+            )) { route in
+                ContainerPopupView(name: route.name, items: route.items)
             }
-            .animation(Design.liquid, value: popupContainer?.name)
             .onAppear {
                 withAnimation(.spring(response: 0.65, dampingFraction: 0.86)) {
                     appeared = true
@@ -1419,137 +1414,94 @@ struct ContainerRoute: Identifiable {
     var id: String { name }
 }
 
-/// 容器点击弹出：液态玻璃面板从场景里长出（形变+高光），
-/// 家具大图 3D 弹性弹出 + 里面物品逐张弹入；点背景/关闭缩回。
+/// 容器点击弹出：3D 拟物放大弹性弹出 + 里面物品陈列
 struct ContainerPopupView: View {
+    @Environment(\.dismiss) private var dismiss
     let name: String
     let items: [Item]
-    var onClose: () -> Void = {}
     @State private var popped = false
-    @Namespace private var glassNS
 
     var body: some View {
-        ZStack {
-            Color.black.opacity(popped ? 0.45 : 0)
-                .ignoresSafeArea()
-                .onTapGesture { onClose() }
-            LiquidGlassContainer(spacing: 26) {
-                VStack(spacing: 0) {
-                    ZStack(alignment: .bottomLeading) {
-                        RoomArtImage(name: FurnitureArt.name(for: name))
-                            .frame(height: 330)
-                            .frame(maxWidth: .infinity)
-                            .clipped()
-                            .scaleEffect(x: popped ? 1.05 : 0.55,
-                                         y: popped ? 1.05 : 0.80, anchor: .bottom)
-                            .blur(radius: popped ? 0 : 10)
-                            .rotation3DEffect(.degrees(popped ? 0 : 18),
-                                              axis: (x: 1, y: 0, z: 0),
-                                              perspective: 0.55)
-                        LinearGradient(colors: [.clear, .black.opacity(0.66)],
-                                       startPoint: .center, endPoint: .bottom)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(name)
-                                .font(.system(size: 36, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white)
-                            Text(items.isEmpty ? "记了东西放这里，就会陈列出来"
-                                               : "里面有 \\(items.count) 件")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white.opacity(0.88))
-                        }
-                        .padding(20)
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 20) {
+                    RoomArtImage(name: FurnitureArt.name(for: name))
+                        .frame(height: 340)
+                        .frame(maxWidth: .infinity)
+                        .clipped()
+                        .feathered()
+                        .scaleEffect(popped ? 1 : 0.55)
                         .opacity(popped ? 1 : 0)
-                        .offset(y: popped ? 0 : 22)
-                    }
-                    .frame(height: 330)
-                    .clipped()
-                    if items.isEmpty {
-                        Text("还是空的，拍一件放进来吧")
-                            .font(.subheadline)
+                        .rotation3DEffect(.degrees(popped ? 0 : 14),
+                                          axis: (x: 1, y: 0, z: 0))
+                    VStack(spacing: 6) {
+                        Text(name)
+                            .font(.system(size: 32, weight: .bold, design: .rounded))
+                        Text(items.isEmpty ? "记了东西放这里，就会陈列出来" : "里面有 \(items.count) 件")
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 26)
-                    } else {
-                        ScrollView {
-                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
-                                                GridItem(.flexible(), spacing: 12)],
-                                      spacing: 12) {
-                                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                                    NavigationLink {
-                                        ItemDetailView(itemID: item.id)
-                                    } label: {
-                                        VStack(spacing: 0) {
-                                            if let cover = item.cover {
-                                                MediaThumb(ref: cover, corner: 16)
-                                                    .frame(height: 104)
-                                                    .frame(maxWidth: .infinity)
-                                                    .clipped()
-                                            } else {
-                                                ZStack {
-                                                    Design.gradient(for: Categories.color(for: item.category))
-                                                    Image(systemName: Categories.icon(for: item.category))
-                                                        .font(.system(size: 32, weight: .semibold))
-                                                        .foregroundStyle(.white.opacity(0.92))
-                                                }
-                                                .frame(height: 104)
-                                            }
-                                            Text(item.name)
-                                                .font(.subheadline.weight(.semibold))
-                                                .foregroundStyle(.primary)
-                                                .lineLimit(1)
-                                                .frame(maxWidth: .infinity, alignment: .leading)
-                                                .padding(10)
+                    }
+                    .opacity(popped ? 1 : 0)
+                    .offset(y: popped ? 0 : 16)
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
+                                        GridItem(.flexible(), spacing: 12)],
+                              spacing: 12) {
+                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                            NavigationLink {
+                                ItemDetailView(itemID: item.id)
+                            } label: {
+                                VStack(spacing: 0) {
+                                    if let cover = item.cover {
+                                        MediaThumb(ref: cover, corner: 16)
+                                            .frame(height: 118)
+                                            .frame(maxWidth: .infinity)
+                                            .clipped()
+                                    } else {
+                                        ZStack {
+                                            Design.gradient(for: Categories.color(for: item.category))
+                                            Image(systemName: Categories.icon(for: item.category))
+                                                .font(.system(size: 34, weight: .semibold))
+                                                .foregroundStyle(.white.opacity(0.92))
                                         }
-                                        .background(Color(.secondarySystemBackground),
-                                                    in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                                        .shadow(color: .black.opacity(0.12), radius: 10, y: 5)
+                                        .frame(height: 118)
                                     }
-                                    .buttonStyle(.pressable)
-                                    .opacity(popped ? 1 : 0)
-                                    .scaleEffect(x: popped ? 1 : 0.6, y: popped ? 1 : 0.78,
-                                                 anchor: .bottom)
-                                    .animation(Design.liquid
-                                        .delay(0.16 + Double(index) * 0.06), value: popped)
+                                    Text(item.name)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(10)
                                 }
+                                .background(.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                                .shadow(color: .black.opacity(0.14), radius: 12, y: 6)
                             }
-                            .padding(16)
+                            .buttonStyle(.pressable)
+                            .opacity(popped ? 1 : 0)
+                            .scaleEffect(popped ? 1 : 0.8)
+                            .animation(.spring(response: 0.5, dampingFraction: 0.7)
+                                .delay(0.12 + Double(index) * 0.06), value: popped)
                         }
-                        .frame(maxHeight: 300)
                     }
                 }
-                .background(Color(.systemBackground).opacity(0.92))
-                .clipShape(RoundedRectangle(cornerRadius: popped ? 38 : 60,
-                                            style: .continuous))
-                .liquidGlass(corner: popped ? 38 : 60, interactive: false)
-                .liquidGlassID("containerPanel", in: glassNS)
-                .overlay { LiquidHighlight(active: popped, corner: 38) }
-                .overlay(alignment: .topTrailing) {
-                    Button { onClose() } label: {
-                        Image(systemName: "xmark")
-                            .font(.body.weight(.bold))
-                            .foregroundStyle(.white)
-                            .padding(9)
-                            .liquidGlass(corner: 20)
-                    }
-                    .buttonStyle(.pressable)
-                    .padding(14)
+                .padding(16)
+                .padding(.bottom, 30)
+            }
+            .pageGlow()
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
                 }
-                .scaleEffect(x: popped ? 1 : 0.42, y: popped ? 1 : 0.30,
-                             anchor: .bottom)
-                .opacity(popped ? 1 : 0)
-                .shadow(color: .black.opacity(0.35), radius: 34, y: 18)
-                .padding(.horizontal, 14)
-                .padding(.bottom, 22)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            }
+            .onAppear {
+                withAnimation(.spring(response: 0.55, dampingFraction: 0.62)) {
+                    popped = true
+                }
             }
         }
-        .onAppear {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            withAnimation(Design.liquid) { popped = true }
-        }
+        .presentationDetents([.large])
     }
 }
-
 
 struct BoxRoute: Identifiable {
     let location: String

@@ -10,9 +10,6 @@ enum Design {
     static let pagePadding: CGFloat = 16
     static let fade = Animation.spring(response: 0.55, dampingFraction: 0.88)
     static let press = Animation.spring(response: 0.32, dampingFraction: 0.72)
-    /// 液态玻璃形变：低阻尼弹性，像视频里胶囊拉伸/合并/分裂
-    static let liquid = Animation.spring(response: 0.52, dampingFraction: 0.58)
-    static let liquidFast = Animation.spring(response: 0.38, dampingFraction: 0.52)
 
     /// 个性化主题色：全部来自 ThemeSettings，用户在「我的 → 个性化」里调，
     /// 改完实时生效全 App（根视图观察 ThemeSettings.shared 触发重绘）。
@@ -122,10 +119,8 @@ private struct BrandPrimaryLabel: View {
             .shadow(color: Design.buttonColor.opacity(isEnabled ? 0.35 : 0),
                     radius: 10, y: 4)
             .opacity(isEnabled ? 1 : 0.45)
-            .scaleEffect(x: configuration.isPressed ? 1.04 : 1,
-                         y: configuration.isPressed ? 0.90 : 1, anchor: .bottom)
-            .brightness(configuration.isPressed ? 0.08 : 0)
-            .animation(Design.liquidFast, value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(Design.press, value: configuration.isPressed)
     }
 }
 
@@ -281,77 +276,6 @@ extension View {
             self.background(.ultraThinMaterial, in: Capsule())
                 .overlay(Capsule().strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
         }
-    }
-
-    /// 原生液态玻璃面（iOS 26 glassEffect 折射+高光，低版本 Material 回退）。
-    /// 形变时圆角/尺寸由调用方动画驱动，玻璃本体随形拉伸。
-    @ViewBuilder
-    func liquidGlass(corner: CGFloat = 28, tint: Color? = nil,
-                     interactive: Bool = true) -> some View {
-        if #available(iOS 26.0, *) {
-            let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
-            if let tint, interactive {
-                self.glassEffect(.regular.tint(tint).interactive(), in: shape)
-            } else if let tint {
-                self.glassEffect(.regular.tint(tint), in: shape)
-            } else if interactive {
-                self.glassEffect(.regular.interactive(), in: shape)
-            } else {
-                self.glassEffect(.regular, in: shape)
-            }
-        } else {
-            self.background(.ultraThinMaterial,
-                            in: RoundedRectangle(cornerRadius: corner, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(colors: [.white.opacity(0.65),
-                                                    .white.opacity(0.12),
-                                                    .black.opacity(0.08)],
-                                           startPoint: .topLeading,
-                                           endPoint: .bottomTrailing),
-                            lineWidth: 0.8))
-        }
-    }
-
-    /// 玻璃件身份：同一 GlassEffectContainer 内靠近时液态合并、远离时分裂
-    @ViewBuilder
-    func liquidGlassID(_ id: String, in namespace: Namespace.ID) -> some View {
-        if #available(iOS 26.0, *) {
-            self.glassEffectID(id, in: namespace)
-        } else {
-            self
-        }
-    }
-}
-
-/// 玻璃容器：内部玻璃件形变/位移时像水滴一样粘连合并（视频同款机制）
-struct LiquidGlassContainer<Content: View>: View {
-    var spacing: CGFloat = 18
-    @ViewBuilder var content: () -> Content
-    var body: some View {
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: spacing) { content() }
-        } else {
-            content()
-        }
-    }
-}
-
-/// 玻璃高光扫过：形变/按压时一道折射光划过表面
-struct LiquidHighlight: View {
-    var active: Bool
-    var corner: CGFloat = 28
-    var body: some View {
-        GeometryReader { geo in
-            LinearGradient(colors: [.clear, .white.opacity(0.55), .clear],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-                .frame(width: geo.size.width * 0.55)
-                .offset(x: active ? geo.size.width * 0.85 : -geo.size.width * 0.75)
-                .animation(.easeInOut(duration: 0.55), value: active)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-        .allowsHitTesting(false)
     }
 }
 
